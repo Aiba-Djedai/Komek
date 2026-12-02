@@ -185,6 +185,33 @@ export function createApp(db) {
     res.clearCookie("komek_session", { path: "/" });
     res.json({ ok: true });
   });
+  app.delete("/api/profile", auth, (req, res) => {
+    const uid = req.user.id;
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      db.prepare(
+        `DELETE FROM notifications WHERE user_id=? OR application_id IN (
+        SELECT id FROM applications WHERE user_id=? OR event_id IN (
+          SELECT id FROM events WHERE organization_id=?
+        )
+      )`,
+      ).run(uid, uid, uid);
+      db.prepare(
+        `DELETE FROM applications WHERE user_id=? OR event_id IN (
+        SELECT id FROM events WHERE organization_id=?
+      )`,
+      ).run(uid, uid);
+      db.prepare("DELETE FROM events WHERE organization_id=?").run(uid);
+      db.prepare("DELETE FROM sessions WHERE user_id=?").run(uid);
+      db.prepare("DELETE FROM users WHERE id=?").run(uid);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+    res.clearCookie("komek_session", { path: "/" });
+    res.json({ ok: true });
+  });
   app.patch("/api/profile", auth, (req, res) => {
     const { name, university = "", contact = "", bio = "" } = req.body;
     if (typeof name !== "string" || name.trim().length < 2 || name.length > 100)

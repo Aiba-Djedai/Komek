@@ -29,8 +29,17 @@ service cloud.firestore {
       return /databases/$(database)/documents/events/$(eventId)/applicants/$(uid);
     }
 
+    function deletingAccount(uid) {
+      return exists(profile(uid)) && get(profile(uid)).data.get('deleting', false) == true;
+    }
+
+    function activeAccount(uid) {
+      return exists(profile(uid)) && !deletingAccount(uid);
+    }
+
     function hasRole(role) {
-      return signedIn() && get(profile(request.auth.uid)).data.role == role;
+      return signedIn() && activeAccount(request.auth.uid)
+        && get(profile(request.auth.uid)).data.role == role;
     }
 
     function bounded(value, min, max) {
@@ -43,7 +52,7 @@ service cloud.firestore {
 
     match /profiles/{uid} {
       function validProfile(data) {
-        return data.keys().hasOnly(['role', 'email', 'name', 'university', 'contact', 'bio', 'consent'])
+        return data.keys().hasOnly(['role', 'email', 'name', 'university', 'contact', 'bio', 'consent', 'deleting'])
           && data.role in ['volunteer', 'organization'] && data.consent == true
           && data.email == request.auth.token.email
           && bounded(data.name, 2, 100) && bounded(data.university, 0, 200)
@@ -52,17 +61,25 @@ service cloud.firestore {
       }
 
       allow get: if self(uid);
-      allow create: if self(uid) && validProfile(request.resource.data);
-      allow update: if self(uid) && changedOnly(['name', 'university', 'contact', 'bio'])
+      allow create: if self(uid) && request.resource.data.get('deleting', false) == false
         && validProfile(request.resource.data);
+      allow update: if self(uid) && (
+        (activeAccount(uid) && changedOnly(['name', 'university', 'contact', 'bio'])
+          && validProfile(request.resource.data))
+        || (changedOnly(['deleting']) && request.resource.data.deleting == true
+          && request.time.toMillis() / 1000 - request.auth.token.auth_time < 300)
+      );
+      allow delete: if self(uid) && (deletingAccount(uid) || !exists(profile(uid)));
     }
 
     match /organizations/{uid} {
       allow get: if true;
       allow create, update: if self(uid)
+        && getAfter(profile(uid)).data.get('deleting', false) == false
         && request.resource.data.keys().hasOnly(['name'])
         && getAfter(profile(uid)).data.role == 'organization'
         && getAfter(profile(uid)).data.name == request.resource.data.name;
+      allow delete: if self(uid) && (deletingAccount(uid) || !exists(profile(uid)));
     }
 
     match /events/{eventId} {
@@ -102,6 +119,18 @@ service cloud.firestore {
           && getAfter(applicant(eventId, uid)).data.status == 'accepted';
       }
 
+      function countsRemovedApplication() {
+        let uid = request.auth.uid;
+        let application = get(applicant(eventId, uid)).data;
+        let occupied = application.status in ['accepted', 'confirmed'] ? 1 : 0;
+        return self(uid) && deletingAccount(uid)
+          && changedOnly(['application_count', 'occupied'])
+          && !existsAfter(applicant(eventId, uid))
+          && request.resource.data.application_count == resource.data.application_count - 1
+          && request.resource.data.occupied == resource.data.occupied - occupied
+          && request.resource.data.application_count >= 0 && request.resource.data.occupied >= 0;
+      }
+
       allow read: if true;
       allow create: if hasRole('organization')
         && request.resource.data.keys().hasOnly(editableFields().concat([
@@ -116,7 +145,10 @@ service cloud.firestore {
           || (changedOnly(['closed']) && request.resource.data.closed is bool)
         ))
         || countsNewApplication(getAfter(activity(eventId)).data.user_id)
-        || countsAcceptedApplication(getAfter(activity(eventId)).data.user_id);
+        || countsAcceptedApplication(getAfter(activity(eventId)).data.user_id)
+        || (signedIn() && countsRemovedApplication());
+      allow delete: if self(resource.data.organization_id)
+        && deletingAccount(resource.data.organization_id);
 
       match /applicants/{uid} {
         function validApplication(data, event) {
@@ -131,6 +163,7 @@ service cloud.firestore {
             && data.status == 'pending' && data.created_at == request.time && data.decision_at == null
             && data.decision_title == null && data.confirmed_at == null
             && data.notice_sent_at == null && data.read_at == null
+            && activeAccount(event.organization_id)
             && event.closed == false && event.deadline > request.time && event.starts_at > request.time
             && event.occupied < event.capacity
             && getAfter(eventPath(eventId)).data.application_count == event.application_count + 1
@@ -139,6 +172,7 @@ service cloud.firestore {
 
         function decision(data, event) {
           return changedOnly(['status', 'decision_at', 'decision_title'])
+            && activeAccount(uid)
             && resource.data.status == 'pending' && data.decision_at == request.time
             && data.decision_title == event.title
             && (data.status == 'declined' || (data.status == 'accepted'
@@ -150,6 +184,16 @@ service cloud.firestore {
         allow list: if self(get(eventPath(eventId)).data.organization_id);
         allow create: if self(uid) && hasRole('volunteer')
           && validApplication(request.resource.data, get(eventPath(eventId)).data);
+        allow delete: if (
+          self(resource.data.organization_id) && deletingAccount(resource.data.organization_id)
+        ) || (
+          self(uid) && deletingAccount(uid) && (
+            !exists(eventPath(eventId))
+            || (getAfter(eventPath(eventId)).data.application_count == get(eventPath(eventId)).data.application_count - 1
+              && getAfter(eventPath(eventId)).data.occupied == get(eventPath(eventId)).data.occupied
+                - (resource.data.status in ['accepted', 'confirmed'] ? 1 : 0))
+          )
+        );
         allow update: if (
           self(resource.data.organization_id) && hasRole('organization') && (
             decision(request.resource.data, get(eventPath(eventId)).data)
@@ -157,7 +201,7 @@ service cloud.firestore {
               && resource.data.notice_sent_at == null && request.resource.data.notice_sent_at == request.time)
           )
         ) || (
-          self(uid) && (
+          self(uid) && activeAccount(uid) && activeAccount(resource.data.organization_id) && (
             (changedOnly(['status', 'confirmed_at']) && resource.data.status == 'accepted'
               && request.resource.data.status == 'confirmed' && request.resource.data.confirmed_at == request.time
               && get(eventPath(eventId)).data.starts_at > request.time)
@@ -173,6 +217,10 @@ service cloud.firestore {
     }
 
     match /eventActivity/{eventId} {
+      allow list: if self(resource.data.user_id);
+      allow delete: if (self(resource.data.user_id) && deletingAccount(request.auth.uid))
+        || (self(get(eventPath(eventId)).data.organization_id)
+          && deletingAccount(request.auth.uid));
       allow create, update: if signedIn()
         && request.resource.data.keys().hasOnly(['user_id'])
         && request.resource.data.user_id is string

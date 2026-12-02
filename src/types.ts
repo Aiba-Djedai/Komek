@@ -3,6 +3,7 @@ export type RecordId = number | string;
 export type User = {
   id: RecordId;
   role: "volunteer" | "organization";
+  deleting?: boolean;
   name: string;
   email: string;
   university: string;

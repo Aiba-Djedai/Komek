@@ -491,3 +491,91 @@ test("profile persists edits without exposing passwords", async () => {
     "Happy to help",
   );
 });
+
+test("account deletion requires authentication and removes volunteer sessions, applications and notifications", async () => {
+  assert.equal((await request("/profile", { method: "DELETE" })).status, 401);
+  const org = await register("organization");
+  const volunteer = await register();
+  const event = await createEvent(org);
+  const application = (await apply(volunteer, event)).data.application;
+  await request(`/applications/${application.id}/decision`, {
+    method: "PATCH",
+    cookie: org.cookie,
+    body: { status: "accepted" },
+  });
+  const secondLogin = await request("/auth/login", {
+    method: "POST",
+    body: { email: volunteer.data.user.email, password: "SecurePassword123!" },
+  });
+  assert.equal(
+    (
+      await request("/profile", {
+        method: "DELETE",
+        cookie: volunteer.cookie,
+        body: { id: org.data.user.id },
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await request("/auth/me", { cookie: secondLogin.cookie })).data.user,
+    null,
+  );
+  for (const table of ["users", "sessions", "applications", "notifications"]) {
+    const field = table === "users" ? "id" : "user_id";
+    assert.equal(
+      db
+        .prepare(`SELECT count(*) n FROM ${table} WHERE ${field}=?`)
+        .get(volunteer.data.user.id).n,
+      0,
+    );
+  }
+  assert.equal((await request(`/events/${event.id}`)).data.event.occupied, 0);
+  assert.equal(
+    (await request("/auth/me", { cookie: org.cookie })).data.user.id,
+    org.data.user.id,
+  );
+});
+
+test("organization deletion cascades through projects, applications and other users' project notifications", async () => {
+  const org = await register("organization");
+  const otherOrg = await register("organization");
+  const volunteer = await register();
+  const event = await createEvent(org);
+  const otherEvent = await createEvent(otherOrg);
+  const application = (await apply(volunteer, event)).data.application;
+  await apply(volunteer, otherEvent);
+  await request(`/applications/${application.id}/decision`, {
+    method: "PATCH",
+    cookie: org.cookie,
+    body: { status: "declined" },
+  });
+  assert.equal(
+    (await request("/profile", { method: "DELETE", cookie: org.cookie }))
+      .status,
+    200,
+  );
+  assert.equal(
+    db
+      .prepare("SELECT count(*) n FROM events WHERE organization_id=?")
+      .get(org.data.user.id).n,
+    0,
+  );
+  assert.equal(
+    db
+      .prepare("SELECT count(*) n FROM applications WHERE event_id=?")
+      .get(event.id).n,
+    0,
+  );
+  assert.equal(
+    db
+      .prepare("SELECT count(*) n FROM notifications WHERE application_id=?")
+      .get(application.id).n,
+    0,
+  );
+  assert.equal(
+    (await request("/auth/me", { cookie: volunteer.cookie })).data.user.id,
+    volunteer.data.user.id,
+  );
+  assert.equal((await request(`/events/${otherEvent.id}`)).status, 200);
+});

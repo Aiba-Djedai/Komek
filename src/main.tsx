@@ -125,6 +125,7 @@ function App() {
   const [eventForm, setEventForm] = useState<Event | "new" | null>(null);
   const [applyEvent, setApplyEvent] = useState<Event | null>(null);
   const [profile, setProfile] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [info, setInfo] = useState<"privacy" | "terms" | null>(null);
   const [toast, setToast] = useState<{
     source: string;
@@ -196,6 +197,9 @@ function App() {
       removeEventListener("focus", refresh);
     };
   }, [user?.id]);
+  useEffect(() => {
+    if (user?.deleting) setProfile(true);
+  }, [user?.deleting]);
   useEffect(() => {
     if (toast) {
       const id = setTimeout(() => setToast(null), 5000);
@@ -1728,59 +1732,83 @@ function App() {
               ? t("Пусть волонтёры узнают вашу команду.")
               : t("Расскажи немного о себе.")
           }
-          onClose={() => setProfile(false)}
+          onClose={() => {
+            if (!deletingAccount) setProfile(false);
+          }}
         >
-          <Form
-            onSubmit={async (values) => {
-              const result = await api<{ user: User }>(
-                "/profile",
-                "PATCH",
-                values,
-              );
-              setUser(result.user);
-              setProfile(false);
-              notify("Профиль сохранён.");
-            }}
-            button={t("Сохранить изменения")}
+          <fieldset
+            className="profile-fields"
+            disabled={deletingAccount || user.deleting}
           >
-            <Field
-              label={
-                user.role === "organization"
-                  ? t("Название организации")
-                  : t("Имя и фамилия")
-              }
-              name="name"
-              defaultValue={user.name}
-              required
-              minLength={2}
-            />
-            <Field
-              label={t("Email")}
-              name="email"
-              type="email"
-              defaultValue={user.email}
-              disabled
-            />
-            <Field
-              label={t("Университет / место работы")}
-              name="university"
-              defaultValue={user.university}
-            />
-            <Field
-              label={t("Telegram или email для связи")}
-              name="contact"
-              defaultValue={user.contact}
-            />
-            <label className="field">
-              {t("О себе / об организации")}
-              <textarea
-                name="bio"
-                defaultValue={user.bio}
-                rows={3}
-                maxLength={1000}
+            <Form
+              onSubmit={async (values) => {
+                const result = await api<{ user: User }>(
+                  "/profile",
+                  "PATCH",
+                  values,
+                );
+                setUser(result.user);
+                setProfile(false);
+                notify("Профиль сохранён.");
+              }}
+              button={t("Сохранить изменения")}
+            >
+              <Field
+                label={
+                  user.role === "organization"
+                    ? t("Название организации")
+                    : t("Имя и фамилия")
+                }
+                name="name"
+                defaultValue={user.name}
+                required
+                minLength={2}
               />
-            </label>
-          </Form>
+              <Field
+                label={t("Email")}
+                name="email"
+                type="email"
+                defaultValue={user.email}
+                disabled
+              />
+              <Field
+                label={t("Университет / место работы")}
+                name="university"
+                defaultValue={user.university}
+              />
+              <Field
+                label={t("Telegram или email для связи")}
+                name="contact"
+                defaultValue={user.contact}
+              />
+              <label className="field">
+                {t("О себе / об организации")}
+                <textarea
+                  name="bio"
+                  defaultValue={user.bio}
+                  rows={3}
+                  maxLength={1000}
+                />
+              </label>
+            </Form>
+          </fieldset>
+          <DeleteAccount
+            resuming={Boolean(user.deleting)}
+            organization={user.role === "organization"}
+            onBusy={setDeletingAccount}
+            onDeleted={async () => {
+              setProfile(false);
+              setUser(null);
+              setApplications([]);
+              setNotices([]);
+              setEvents([]);
+              setSaved([]);
+              localStorage.removeItem("komek-saved");
+              navigate("/");
+              notify("Аккаунт удалён.");
+              await reload().catch((error) => setLoadError(error.message));
+            }}
+          />
         </Modal>
       )}
       {info && (
@@ -2052,6 +2080,117 @@ function Form({
     </form>
   );
 }
+function DeleteAccount({
+  organization,
+  resuming,
+  onBusy,
+  onDeleted,
+}: {
+  organization: boolean;
+  resuming: boolean;
+  onBusy: (busy: boolean) => void;
+  onDeleted: () => Promise<void>;
+}) {
+  const [confirming, setConfirming] = useState(resuming);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [passwordRequired, setPasswordRequired] = useState(false);
+  const inFlight = useRef(false);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const questionId = useId();
+  useEffect(() => {
+    if (confirming) cancel.current?.focus();
+  }, [confirming]);
+  return (
+    <section className="account-deletion">
+      {!confirming ? (
+        <button
+          type="button"
+          className="button danger full"
+          onClick={() => setConfirming(true)}
+        >
+          {t("Удалить аккаунт")}
+        </button>
+      ) : (
+        <form
+          aria-labelledby={questionId}
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (inFlight.current) return;
+            const password = new FormData(event.currentTarget).get("password");
+            inFlight.current = true;
+            setBusy(true);
+            onBusy(true);
+            setError("");
+            try {
+              await api("/profile", "DELETE", { password });
+              await onDeleted();
+            } catch (error) {
+              if (
+                (error as { code?: string }).code ===
+                "auth/requires-recent-login"
+              )
+                setPasswordRequired(true);
+              setError((error as Error).message);
+            } finally {
+              inFlight.current = false;
+              setBusy(false);
+              onBusy(false);
+            }
+          }}
+        >
+          <h3 id={questionId}>{t("Вы точно хотите удалить свой аккаунт?")}</h3>
+          <p>
+            {organization
+              ? t(
+                  "Ваш профиль, проекты и заявки на них будут удалены без возможности восстановления.",
+                )
+              : t(
+                  "Ваш профиль, заявки и уведомления будут удалены без возможности восстановления.",
+                )}
+          </p>
+          {resuming && (
+            <p>{t("Удаление аккаунта не завершено. Повторите удаление.")}</p>
+          )}
+          {passwordRequired && (
+            <Field
+              label={t("Пароль")}
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              required
+              disabled={busy}
+            />
+          )}
+          {error && (
+            <div className="form-error" role="alert">
+              {t(error)}
+            </div>
+          )}
+          <div className="account-deletion-actions">
+            <button className="button danger" type="submit" disabled={busy}>
+              {busy ? <LoaderCircle className="spin" size={17} /> : null}
+              {busy ? t("Подождите…") : t("Да")}
+            </button>
+            <button
+              ref={cancel}
+              className="button outline"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setConfirming(false);
+                setError("");
+              }}
+            >
+              {t("Нет")}
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
 function AuthForm({
   mode,
   role,

@@ -1,5 +1,31 @@
 // Russian source messages map to Kazakh and English. User content is never translated here.
 export const messages: Record<string, readonly [string, string]> = {
+  "Удаление аккаунта не завершено. Повторите удаление.": [
+    "Аккаунтты жою аяқталмады. Жоюды қайталаңыз.",
+    "Account deletion is incomplete. Retry deletion.",
+  ],
+  "Ваш профиль, заявки и уведомления будут удалены без возможности восстановления.":
+    [
+      "Профиліңіз, өтінімдеріңіз және хабарландыруларыңыз біржола жойылады.",
+      "Your profile, applications, and notifications will be permanently deleted.",
+    ],
+  "Ваш профиль, проекты и заявки на них будут удалены без возможности восстановления.":
+    [
+      "Профиліңіз, жобаларыңыз және оларға берілген өтінімдер біржола жойылады.",
+      "Your profile, projects, and their applications will be permanently deleted.",
+    ],
+  "Для удаления аккаунта подтвердите пароль.": [
+    "Аккаунтты жою үшін құпиясөзді растаңыз.",
+    "Confirm your password to delete your account.",
+  ],
+  "Аккаунт удалён.": ["Аккаунт жойылды.", "Account deleted."],
+  Нет: ["Жоқ", "No"],
+  Да: ["Иә", "Yes"],
+  "Вы точно хотите удалить свой аккаунт?": [
+    "Аккаунтыңызды жойғыңыз келетініне сенімдісіз бе?",
+    "Are you sure you want to delete your account?",
+  ],
+  "Удалить аккаунт": ["Аккаунтты жою", "Delete account"],
   "Абайская область": ["Абай облысы", "Abai Region"],
   "Акмолинская область": ["Ақмола облысы", "Akmola Region"],
   "Актюбинская область": ["Ақтөбе облысы", "Aktobe Region"],

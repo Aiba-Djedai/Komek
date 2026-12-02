@@ -6,6 +6,9 @@ import {
 import {
   connectAuthEmulator,
   createUserWithEmailAndPassword,
+  deleteUser,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
   getAuth,
   signInWithEmailAndPassword,
   signOut,
@@ -17,6 +20,7 @@ import {
   collectionGroup,
   connectFirestoreEmulator,
   doc,
+  limit,
   getDoc,
   getDocs,
   getFirestore,
@@ -102,9 +106,27 @@ function nameInput(value: unknown, message: string) {
 
 async function getProfile({ db }: Firebase, account: Account) {
   const profile = await getDoc(doc(db, "profiles", account.uid));
-  return profile.exists()
-    ? { ...(profile.data() as Profile), id: account.uid }
-    : null;
+  if (profile.exists())
+    return { ...(profile.data() as Profile), id: account.uid };
+  // Recover the last Auth step if Firestore was cleaned before a connection loss.
+  try {
+    if (localStorage.getItem("komek-deleting-account") === account.uid) {
+      return {
+        id: account.uid,
+        role: "volunteer" as const,
+        deleting: true,
+        email: account.email || "",
+        name: account.email || "",
+        university: "",
+        contact: "",
+        bio: "",
+        consent: true as const,
+      };
+    }
+  } catch {
+    /* Storage can be disabled by the browser. */
+  }
+  return null;
 }
 
 async function saveProfile({ db }: Firebase, uid: string, values: Profile) {
@@ -548,6 +570,126 @@ async function notifications(
   return { ok: true };
 }
 
+// Keep the profile as a deletion lock until all related documents are gone.
+// Each cleanup step is repeatable after a lost connection or a closed tab.
+async function deleteAccount(firebase: Firebase, body: Input) {
+  const { auth, db } = firebase;
+  const account = auth.currentUser;
+  if (!account || !account.email) throw Error(signInRequired);
+  if (typeof body.password === "string" && body.password) {
+    await reauthenticateWithCredential(
+      account,
+      EmailAuthProvider.credential(account.email, body.password),
+    );
+  }
+  const token = await account.getIdTokenResult();
+  if (Date.now() - Date.parse(token.authTime) > 240000) {
+    throw Object.assign(Error("Для удаления аккаунта подтвердите пароль."), {
+      code: "auth/requires-recent-login",
+    });
+  }
+
+  const profileRef = doc(db, "profiles", account.uid);
+  if ((await getDoc(profileRef)).exists()) {
+    await updateDoc(profileRef, { deleting: true });
+  }
+  try {
+    localStorage.setItem("komek-deleting-account", account.uid);
+  } catch {
+    /* Cleanup can continue without browser storage. */
+  }
+
+  // An organization owns these applications. Its deletion lock stops new
+  // applications and decisions while they are removed in bounded batches.
+  const ownedApplications = query(
+    collectionGroup(db, "applicants"),
+    where("organization_id", "==", account.uid),
+    limit(100),
+  );
+  let owned = await getDocs(ownedApplications);
+  while (!owned.empty) {
+    const batch = writeBatch(db);
+    owned.docs.forEach(({ ref }) => batch.delete(ref));
+    await batch.commit();
+    owned = await getDocs(ownedApplications);
+  }
+
+  const ownApplications = query(
+    collectionGroup(db, "applicants"),
+    where("user_id", "==", account.uid),
+    limit(100),
+  );
+  let applications = await getDocs(ownApplications);
+  while (!applications.empty) {
+    for (const snapshot of applications.docs) {
+      await runTransaction(db, async (transaction) => {
+        const eventRef = snapshot.ref.parent.parent!;
+        const [application, event] = await Promise.all([
+          transaction.get(snapshot.ref),
+          transaction.get(eventRef),
+        ]);
+        if (!application.exists()) return;
+        if (event.exists()) {
+          const occupied = ["accepted", "confirmed"].includes(
+            application.data().status,
+          )
+            ? 1
+            : 0;
+          transaction.update(eventRef, {
+            application_count: increment(-1),
+            occupied: increment(-occupied),
+          });
+        }
+        transaction.delete(snapshot.ref);
+      });
+    }
+    applications = await getDocs(ownApplications);
+  }
+
+  // Remove public projects only after their private subcollections are empty.
+  const ownEvents = query(
+    collection(db, "events"),
+    where("organization_id", "==", account.uid),
+    limit(100),
+  );
+  let events = await getDocs(ownEvents);
+  while (!events.empty) {
+    const batch = writeBatch(db);
+    for (const event of events.docs) {
+      batch.delete(doc(db, "eventActivity", event.id));
+      batch.delete(event.ref);
+    }
+    await batch.commit();
+    events = await getDocs(ownEvents);
+  }
+  const ownActivity = query(
+    collection(db, "eventActivity"),
+    where("user_id", "==", account.uid),
+    limit(100),
+  );
+  let activity = await getDocs(ownActivity);
+  while (!activity.empty) {
+    const batch = writeBatch(db);
+    activity.docs.forEach(({ ref }) => batch.delete(ref));
+    await batch.commit();
+    activity = await getDocs(ownActivity);
+  }
+
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "organizations", account.uid));
+  batch.delete(profileRef);
+  await batch.commit();
+  // The route also works without a profile, so a failed Auth request can be
+  // retried in the same signed-in session after Firestore cleanup has finished.
+  await deleteUser(account);
+  try {
+    localStorage.removeItem("komek-deleting-account");
+  } catch {
+    /* Cleanup has already finished. */
+  }
+  return { ok: true };
+}
+
 async function signedIn(firebase: Firebase) {
   const { currentUser } = firebase.auth;
   if (!currentUser) throw Error(signInRequired);
@@ -586,6 +728,9 @@ export async function firebaseRequest(
       };
     if (path === "/events" && method === "GET")
       return { events: await readEvents(firebase) };
+
+    if (path === "/profile" && method === "DELETE")
+      return await deleteAccount(firebase, body);
 
     const user = await signedIn(firebase);
     const [, section, id, action] = path.split("/");
@@ -646,6 +791,11 @@ export async function firebaseRequest(
     throw Error("Маршрут не найден.");
   } catch (error) {
     if (!(error instanceof FirebaseError)) throw error;
+    if (authCode(error, "requires-recent-login")) {
+      throw Object.assign(Error("Для удаления аккаунта подтвердите пароль."), {
+        code: error.code,
+      });
+    }
     if (
       [
         "invalid-credential",

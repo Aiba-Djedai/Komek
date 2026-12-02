@@ -11,7 +11,7 @@
     "test:e2e": "playwright test",
     "build:firebase": "tsc -b && vite build --mode firebase",
     "dev:firebase": "vite --mode firebase",
-    "test:e2e:firebase": "KOMEK_E2E_FIREBASE=true playwright test tests/browser/journey.spec.ts -g \"complete journey\"",
+    "test:e2e:firebase": "KOMEK_E2E_FIREBASE=true playwright test tests/browser/journey.spec.ts tests/browser/account-deletion.spec.ts -g \"complete journey|deletion\"",
     "migrate:firebase": "node scripts/migrate-sqlite-to-firebase.mjs"
   },
   "dependencies": {
