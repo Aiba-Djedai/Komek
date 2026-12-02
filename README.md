@@ -22,6 +22,21 @@ npx -y firebase-tools@latest deploy --project PROJECT_ID --only auth,firestore,h
 npx -y firebase-tools@latest emulators:exec --project demo-komek --only auth,firestore 'npm run test:e2e:firebase'
 ```
 
+### Автоматическая публикация через GitHub Actions
+
+Workflow `.github/workflows/firebase-deploy.yml` запускает тесты и публикует Hosting, правила и индексы Firestore в `komek-70ddd` при push в `feat/firebase-migration`. Команда деплоя автоматически собирает Firebase-версию через `predeploy` в `firebase.json`.
+
+Перед первым успешным запуском администратору проекта нужно настроить Workload Identity Federation. Откройте Google Cloud Shell под аккаунтом с доступом к `komek-70ddd`, прочитайте `scripts/setup-github-firebase.sh` и выполните его.
+
+```bash
+curl -fsSL -o /tmp/komek-setup-github-firebase.sh https://raw.githubusercontent.com/Aiba-Djedai/Komek/refs/heads/feat/firebase-migration/scripts/setup-github-firebase.sh
+bash /tmp/komek-setup-github-firebase.sh
+```
+
+Скрипт включает нужные API, создаёт аккаунт публикации и привязывает его к числовому ID репозитория и указанной ветке. Доступ позволяет публиковать Hosting, правила и индексы. Авторизация использует краткоживущие токены Google через OIDC. После выполнения подождите несколько минут, затем откройте GitHub → Actions → Publish Komek to Firebase → последний запуск → Re-run all jobs. Последующие push запускают публикацию автоматически. Для ручного `workflow_dispatch` GitHub требует наличие workflow в ветке по умолчанию.
+
+Если запуск останавливается на `Authenticate to Google Cloud`, проверьте успешное выполнение скрипта и распространение новых IAM-разрешений. Изменение структуры существующих записей выполняется отдельной миграцией.
+
 ### Перенос данных SQLite
 
 Сделайте согласованный снимок действующей базы SQLite перед переключением трафика. Команда без `--apply` читает файл и печатает только число записей. Для импорта укажите ID целевого проекта и используйте Application Default Credentials с правами записи в Authentication и Firestore.
