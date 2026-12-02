@@ -98,8 +98,10 @@ service cloud.firestore {
           && data.hours is number && data.hours > 0 && data.hours <= 168
           && data.capacity is int && data.capacity >= 1 && data.capacity <= 10000
           && data.capacity >= data.occupied
-          && bounded(data.image, 1, 2000)
-          && (data.image.matches('https://.+') || data.image.matches('/images/[a-z]+[.](jpg|png)'))
+          && ((bounded(data.image, 1, 2000)
+              && (data.image.matches('https://.+') || data.image.matches('/images/[a-z]+[.](jpg|png)')))
+            || (bounded(data.image, 1, 180000)
+              && data.image.matches('data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}')))
           && bounded(data.requirements, 0, 2000);
       }
 

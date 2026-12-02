@@ -41,6 +41,7 @@ import {
   normalizeCity,
 } from "../../shared/catalog.ts";
 import { translate, type Language } from "../../shared/translate.ts";
+import { isProjectImage } from "../../shared/images.ts";
 import { receptionOpeningError } from "../../shared/reception.ts";
 import type { Application, Event, User } from "../types";
 
@@ -308,12 +309,9 @@ function eventInput(body: Input, previous?: DocumentData) {
     !(hours > 0 && hours <= 168)
   )
     throw Error("Проверьте количество мест (1–10 000) и часов (до 168).");
-  const image = clean(body.image || "/images/planting.png", 2000);
-  if (
-    !/^https:\/\/.+/.test(image) &&
-    !/^\/images\/[a-z]+\.(jpg|png)$/.test(image)
-  )
-    throw Error("Фотография должна быть HTTPS-ссылкой.");
+  const image = body.image || "/images/planting.png";
+  if (!isProjectImage(image))
+    throw Error("Выберите корректную фотографию проекта.");
   return {
     title,
     description,

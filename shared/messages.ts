@@ -1,5 +1,41 @@
 // Russian source messages map to Kazakh and English. User content is never translated here.
 export const messages: Record<string, readonly [string, string]> = {
+  "Выберите корректную фотографию проекта.": [
+    "Жобаның жарамды фотосуретін таңдаңыз.",
+    "Choose a valid project photo.",
+  ],
+  "Не удалось уменьшить фотографию. Выберите файл меньшего размера.": [
+    "Фотосуретті кішірейту мүмкін болмады. Өлшемі кішірек файлды таңдаңыз.",
+    "Could not compress the photo. Choose a smaller file.",
+  ],
+  "Не удалось подготовить фотографию. Выберите другой файл.": [
+    "Фотосуретті дайындау мүмкін болмады. Басқа файлды таңдаңыз.",
+    "Could not prepare the photo. Choose another file.",
+  ],
+  "Размер фотографии должен быть не больше 10 МБ.": [
+    "Фотосуреттің өлшемі 10 МБ-тан аспауы керек.",
+    "The photo must be no larger than 10 MB.",
+  ],
+  "Выберите фотографию в формате JPEG, PNG или WebP.": [
+    "JPEG, PNG немесе WebP форматындағы фотосуретті таңдаңыз.",
+    "Choose a JPEG, PNG or WebP photo.",
+  ],
+  "JPEG, PNG или WebP, до 10 МБ. Фотография сжимается автоматически.": [
+    "JPEG, PNG немесе WebP, 10 МБ-қа дейін. Фотосурет автоматты түрде сығылады.",
+    "JPEG, PNG or WebP, up to 10 MB. Photos are compressed automatically.",
+  ],
+  "Выбрать фотографию": ["Фотосуретті таңдау", "Choose photo"],
+  "Заменить фотографию": ["Фотосуретті ауыстыру", "Replace photo"],
+  "Подготовка фотографии…": ["Фотосурет дайындалуда…", "Preparing photo…"],
+  "Фотография проекта": ["Жоба фотосуреті", "Project photo"],
+  "Предпросмотр фотографии проекта": [
+    "Жоба фотосуретінің алдын ала көрінісі",
+    "Project photo preview",
+  ],
+  "Загрузите фотографию проекта": [
+    "Жобаның фотосуретін жүктеңіз",
+    "Upload a project photo",
+  ],
   "Вы точно хотите выйти из аккаунта?": [
     "Аккаунттан шыққыңыз келетініне сенімдісіз бе?",
     "Are you sure you want to log out?",

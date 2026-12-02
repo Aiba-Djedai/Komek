@@ -1,4 +1,5 @@
 import express from "express";
+import { isProjectImage } from "../shared/images.ts";
 import { receptionOpeningError } from "../shared/reception.ts";
 import { randomBytes, createHash } from "node:crypto";
 import { hashPassword, verifyPassword } from "./db.js";
@@ -36,7 +37,7 @@ export function createApp(db) {
       );
     next();
   });
-  app.use(express.json({ limit: "100kb" }));
+  app.use(express.json({ limit: "300kb" }));
   app.use((req, res, next) => {
     res.set("X-Content-Type-Options", "nosniff");
     res.set("Referrer-Policy", "same-origin");
@@ -316,13 +317,9 @@ export function createApp(db) {
       Number(v.hours) > 168
     )
       throw fail(400, "Проверьте количество мест (1–10 000) и часов (до 168).");
-    if (
-      v.image &&
-      !/^https:\/\//.test(v.image) &&
-      !/^\/images\/[a-z]+\.(jpg|png)$/.test(v.image)
-    )
-      throw fail(400, "Фотография должна быть HTTPS-ссылкой.");
-    v.image = String(v.image || "/images/planting.png").slice(0, 2000);
+    v.image = v.image || "/images/planting.png";
+    if (!isProjectImage(v.image))
+      throw fail(400, "Выберите корректную фотографию проекта.");
     v.requirements = String(v.requirements || "").slice(0, 2000);
     v.starts_at = new Date(v.starts_at).toISOString();
     v.deadline = new Date(v.deadline).toISOString();

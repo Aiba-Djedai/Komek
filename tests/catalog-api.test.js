@@ -1,5 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { openDb, seed } from "../server/db.js";
 import { createApp } from "../server/app.js";
 const db = openDb(":memory:");
@@ -116,4 +117,29 @@ test("organizations can save region names in Kazakh and English using the existi
   );
   assert.equal(edited.status, 200);
   assert.equal(edited.body.event.city, "Улытауская область");
+});
+
+test("project photographs persist without truncation and reject unsafe or oversized image values", async () => {
+  const image =
+    "data:image/jpeg;base64," +
+    readFileSync("public/images/avatar2.jpg").toString("base64");
+  assert.ok(image.length > 2000 && image.length <= 180000);
+  const created = await request("/events", { ...payload("eco"), image });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.event.image, image);
+  assert.equal(
+    db.prepare("SELECT image FROM events WHERE id=?").get(created.body.event.id)
+      .image,
+    image,
+  );
+  for (const invalid of [
+    "javascript:alert(1)",
+    "data:image/svg+xml;base64,PHN2Zy8+",
+    "data:image/jpeg;base64," + "A".repeat(180000),
+  ]) {
+    assert.equal(
+      (await request("/events", { ...payload("eco"), image: invalid })).status,
+      400,
+    );
+  }
 });

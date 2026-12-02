@@ -1,4 +1,5 @@
 import { getLanguage, notificationText, t, useLanguage } from "./lib/i18n";
+import { ProjectPhoto } from "./components/ProjectPhoto";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -2091,7 +2092,9 @@ function Form({
   children,
   onSubmit,
   button,
+  disabled = false,
 }: {
+  disabled?: boolean;
   children: React.ReactNode;
   onSubmit: (v: Record<string, FormDataEntryValue | boolean>) => Promise<void>;
   button: string;
@@ -2104,7 +2107,7 @@ function Form({
       noValidate
       onSubmit={async (e) => {
         e.preventDefault();
-        if (busy) return;
+        if (busy || disabled) return;
         const invalid = Array.from(
           e.currentTarget.querySelectorAll<
             HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
@@ -2146,7 +2149,11 @@ function Form({
           {t(error)}
         </div>
       )}
-      <button className="button dark full" disabled={busy} type="submit">
+      <button
+        className="button dark full"
+        disabled={busy || disabled}
+        type="submit"
+      >
         {busy ? <LoaderCircle className="spin" size={17} /> : null}
         {busy ? t("Подождите…") : button}
         {!busy && <ArrowUpRight size={17} />}
@@ -2501,12 +2508,15 @@ function EventForm({
   const citiesId = useId();
   const cityInputId = useId();
   const categoryInputId = useId();
+  const [image, setImage] = useState(event?.image || "");
+  const [preparingPhoto, setPreparingPhoto] = useState(false);
   return (
     <Form
+      disabled={preparingPhoto}
       onSubmit={(v) =>
         onSubmit({
           ...v,
-          image: v.image || event?.image || "/images/planting.png",
+          image: image || "/images/planting.png",
           starts_at: new Date(String(v.starts_at)).toISOString(),
           deadline: new Date(String(v.deadline)).toISOString(),
           hours: Number(v.hours),
@@ -2633,13 +2643,7 @@ function EventForm({
           max="10000"
         />
       </div>
-      <Field
-        label={t("Ссылка на фотографию (HTTPS)")}
-        name="image"
-        defaultValue={event?.image.startsWith("https:") ? event.image : ""}
-        type="url"
-        placeholder={t("https://… — или оставьте для обложки по умолчанию")}
-      />
+      <ProjectPhoto value={image} onChange={setImage} onBusy={setPreparingPhoto} />
       <label className="field">
         {t("Требования и что взять с собой")}
         <textarea
