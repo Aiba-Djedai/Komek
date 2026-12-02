@@ -17,7 +17,6 @@ import {
   Check,
   CheckCheck,
   Plus,
-  LogOut,
   Bell,
   UserRound,
   Menu,
@@ -1017,12 +1016,6 @@ function App() {
                   </p>
                 </div>
                 <div className="button-row">
-                  <button
-                    className="button outline"
-                    onClick={() => setProfile(true)}
-                  >
-                    <UserRound size={17} /> {t(" Мой профиль")}
-                  </button>
                   {user.role === "organization" && (
                     <button
                       className="button dark"
@@ -1032,8 +1025,13 @@ function App() {
                     </button>
                   )}
                   <button
-                    className="icon-button"
-                    aria-label={t("Выйти из аккаунта")}
+                    className="button outline"
+                    onClick={() => setProfile(true)}
+                  >
+                    <UserRound size={17} /> {t(" Мой профиль")}
+                  </button>
+                  <button
+                    className="button danger"
                     onClick={async () => {
                       try {
                         await api("/auth/logout", "POST");
@@ -1045,7 +1043,7 @@ function App() {
                       }
                     }}
                   >
-                    <LogOut size={19} />
+                    {t("Выйти из аккаунта")}
                   </button>
                 </div>
               </div>
