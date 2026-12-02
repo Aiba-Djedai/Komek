@@ -18,7 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import type { User, Event, Application, RecordId } from "../types";
-import { eventIsOpen, eventIsPast, stamp } from "../lib/events";
+import { eventIsOpen, eventIsPast, stamp, receptionLabel } from "../lib/events";
 
 type ManageTab = "events" | "applications" | "roster";
 type OrganizationHomeProps = {
@@ -222,7 +222,7 @@ export function OrganizationHome({
                         ? t("Завершён")
                         : eventIsOpen(e)
                           ? t("Набор открыт")
-                          : t("Набор закрыт")}
+                          : receptionLabel(e)}
                     </span>
                     <button
                       className="home-project-title"

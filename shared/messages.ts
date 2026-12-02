@@ -1,5 +1,22 @@
 // Russian source messages map to Kazakh and English. User content is never translated here.
 export const messages: Record<string, readonly [string, string]> = {
+  "Чтобы открыть приём, укажите будущий дедлайн и убедитесь, что есть свободные места.":
+    [
+      "Қабылдауды ашу үшін болашақ мерзімді көрсетіп, бос орындардың бар екенін тексеріңіз.",
+      "To reopen applications, set a future deadline and make sure places are available.",
+    ],
+  "Для открытия приёма увеличьте количество мест.": [
+    "Қабылдауды ашу үшін орын санын көбейтіңіз.",
+    "Increase capacity to reopen applications.",
+  ],
+  "Для открытия приёма укажите будущий дедлайн подачи заявок.": [
+    "Қабылдауды ашу үшін өтінім беру мерзімін болашақ уақытқа белгілеңіз.",
+    "Set a future application deadline to reopen applications.",
+  ],
+  "Дедлайн заявок истёк": [
+    "Өтінім беру мерзімі аяқталды",
+    "Application deadline has passed",
+  ],
   "Удаление аккаунта не завершено. Повторите удаление.": [
     "Аккаунтты жою аяқталмады. Жоюды қайталаңыз.",
     "Account deletion is incomplete. Retry deletion.",

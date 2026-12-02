@@ -15,7 +15,12 @@ import {
 import { catalogPlaces } from "../../shared/catalog.ts";
 import type { Event, RecordId } from "../types";
 import { getCategories } from "../lib/categories";
-import { date, eventIsOpen as open, eventIsPast as past } from "../lib/events";
+import {
+  date,
+  eventIsOpen as open,
+  eventIsPast as past,
+  receptionLabel,
+} from "../lib/events";
 import {
   filterCatalog,
   unspecifiedCity,
@@ -338,7 +343,7 @@ function EventCard({
               ? t("Проект завершён")
               : open(e)
                 ? t("{0} свободных мест", [e.capacity - e.occupied])
-                : t("Приём закрыт")}
+                : receptionLabel(e)}
           </span>
           <button onClick={onClick}>
             {past(e) ? t("Посмотреть") : t("Подробнее")}{" "}

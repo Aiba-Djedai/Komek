@@ -18,7 +18,17 @@ export const time = (v: string) =>
 export const stamp = (v: string) => t("{0} в {1}", [date(v), time(v)]);
 export const eventIsOpen = (e: Event) =>
   !e.closed &&
+  new Date(e.starts_at).getTime() > Date.now() &&
   new Date(e.deadline).getTime() > Date.now() &&
   e.occupied < e.capacity;
 export const eventIsPast = (e: Event) =>
   new Date(e.starts_at).getTime() < Date.now();
+
+export function receptionLabel(event: Event) {
+  if (eventIsPast(event)) return t("Событие завершено");
+  if (event.closed) return t("Закрыто организатором");
+  if (Date.parse(event.deadline) <= Date.now())
+    return t("Дедлайн заявок истёк");
+  if (event.occupied >= event.capacity) return t("Все места уже заняты.");
+  return t("Приём открыт");
+}

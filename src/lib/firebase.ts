@@ -41,6 +41,7 @@ import {
   normalizeCity,
 } from "../../shared/catalog.ts";
 import { translate, type Language } from "../../shared/translate.ts";
+import { receptionOpeningError } from "../../shared/reception.ts";
 import type { Application, Event, User } from "../types";
 
 const connectionError = "Ошибка соединения.";
@@ -341,6 +342,14 @@ async function editEvent(
     if (event.organization_id !== uid)
       throw Error("У вас нет доступа к этому событию.");
     if (typeof body.closed === "boolean" && Object.keys(body).length === 1) {
+      if (!body.closed) {
+        const error = receptionOpeningError({
+          ...event,
+          starts_at: iso(event.starts_at),
+          deadline: iso(event.deadline),
+        } as Event);
+        if (error) throw Error(error);
+      }
       transaction.update(ref, { closed: body.closed });
     } else {
       const values = eventInput(body, event);
@@ -348,7 +357,19 @@ async function editEvent(
         throw Error(
           "Количество мест не может быть меньше числа принятых участников.",
         );
-      transaction.update(ref, values);
+      if (body.closed === false) {
+        const error = receptionOpeningError({
+          ...values,
+          occupied: event.occupied,
+          starts_at: iso(values.starts_at),
+          deadline: iso(values.deadline),
+        });
+        if (error) throw Error(error);
+      }
+      transaction.update(ref, {
+        ...values,
+        ...(typeof body.closed === "boolean" ? { closed: body.closed } : {}),
+      });
     }
   });
 }

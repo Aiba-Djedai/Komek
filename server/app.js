@@ -1,4 +1,5 @@
 import express from "express";
+import { receptionOpeningError } from "../shared/reception.ts";
 import { randomBytes, createHash } from "node:crypto";
 import { hashPassword, verifyPassword } from "./db.js";
 import {
@@ -344,6 +345,10 @@ export function createApp(db) {
       Object.keys(req.body).length === 1 &&
       typeof req.body.closed === "boolean"
     ) {
+      if (!req.body.closed) {
+        const error = receptionOpeningError(e);
+        if (error) throw fail(409, error);
+      }
       db.prepare("UPDATE events SET closed=? WHERE id=?").run(
         Number(req.body.closed),
         e.id,
@@ -355,9 +360,19 @@ export function createApp(db) {
           409,
           "Количество мест не может быть меньше числа принятых участников.",
         );
+      if (req.body.closed === false) {
+        const error = receptionOpeningError({ ...e, ...req.body });
+        if (error) throw fail(409, error);
+      }
       db.prepare(
-        "UPDATE events SET title=?,description=?,category=?,location=?,starts_at=?,deadline=?,hours=?,capacity=?,image=?,requirements=?,city=? WHERE id=?",
-      ).run(...values, e.id);
+        "UPDATE events SET title=?,description=?,category=?,location=?,starts_at=?,deadline=?,hours=?,capacity=?,image=?,requirements=?,city=?,closed=? WHERE id=?",
+      ).run(
+        ...values,
+        typeof req.body.closed === "boolean"
+          ? Number(req.body.closed)
+          : e.closed,
+        e.id,
+      );
     }
     res.json({ event: eventById(e.id) });
   });

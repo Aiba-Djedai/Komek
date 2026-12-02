@@ -579,3 +579,67 @@ test("organization deletion cascades through projects, applications and other us
   );
   assert.equal((await request(`/events/${otherEvent.id}`)).status, 200);
 });
+
+test("reopening rejects expired deadlines and full projects, and accepts an updated deadline atomically", async () => {
+  const org = await register("organization");
+  const event = await createEvent(org);
+  await request(`/events/${event.id}`, {
+    method: "PATCH",
+    cookie: org.cookie,
+    body: { closed: true },
+  });
+  db.prepare("UPDATE events SET deadline=? WHERE id=?").run(
+    future(-1),
+    event.id,
+  );
+  const rejected = await request(`/events/${event.id}`, {
+    method: "PATCH",
+    cookie: org.cookie,
+    body: { closed: false },
+  });
+  assert.equal(rejected.status, 409);
+  assert.match(rejected.data.error, /будущий дедлайн/);
+  assert.equal(
+    db.prepare("SELECT closed FROM events WHERE id=?").get(event.id).closed,
+    1,
+  );
+  const opened = await request(`/events/${event.id}`, {
+    method: "PATCH",
+    cookie: org.cookie,
+    body: { ...eventBody(), closed: false },
+  });
+  assert.equal(opened.status, 200);
+  assert.equal(opened.data.event.closed, 0);
+  const volunteer = db
+    .prepare("SELECT id FROM users WHERE role='volunteer' LIMIT 1")
+    .get();
+  db.prepare(
+    `INSERT INTO applications(event_id,user_id,full_name,university,contact,consent,status,created_at)
+    VALUES(?,?,?,?,?,1,'accepted',?)`,
+  ).run(
+    event.id,
+    volunteer.id,
+    "Test",
+    "University",
+    "@test",
+    new Date().toISOString(),
+  );
+  await request(`/events/${event.id}`, {
+    method: "PATCH",
+    cookie: org.cookie,
+    body: { closed: true },
+  });
+  const full = await request(`/events/${event.id}`, {
+    method: "PATCH",
+    cookie: org.cookie,
+    body: { closed: false },
+  });
+  assert.equal(full.status, 409);
+  assert.match(full.data.error, /количество мест/);
+  const expanded = await request(`/events/${event.id}`, {
+    method: "PATCH",
+    cookie: org.cookie,
+    body: { ...eventBody(), capacity: 2, closed: false },
+  });
+  assert.equal(expanded.status, 200);
+});

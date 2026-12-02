@@ -39,6 +39,7 @@ import {
   time,
   stamp,
   eventIsOpen as open,
+  receptionLabel,
   eventIsPast as past,
 } from "./lib/events";
 import { OrganizationHome, VolunteerHome } from "./components/Home";
@@ -47,6 +48,7 @@ import { groupParticipations } from "./lib/participation";
 import "./components/LanguageSwitcher.css";
 import { Catalog } from "./components/Catalog";
 import { defaultCatalogFilters } from "./lib/catalog";
+import { receptionOpeningError } from "../shared/reception.ts";
 import { getCategories } from "./lib/categories";
 import { categoryDefinitions, suggestedPlaces } from "../shared/catalog.ts";
 
@@ -123,6 +125,7 @@ function App() {
     "volunteer",
   );
   const [eventForm, setEventForm] = useState<Event | "new" | null>(null);
+  const [reopening, setReopening] = useState(false);
   const [applyEvent, setApplyEvent] = useState<Event | null>(null);
   const [profile, setProfile] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -140,7 +143,9 @@ function App() {
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [saved, setSaved] = useState<RecordId[]>(() => {
     try {
-      const stored = JSON.parse(localStorage.getItem("komek-saved") || "[]") as RecordId[];
+      const stored = JSON.parse(
+        localStorage.getItem("komek-saved") || "[]",
+      ) as RecordId[];
       return usesFirebase ? stored.map(String) : stored;
     } catch {
       return [];
@@ -828,11 +833,7 @@ function App() {
                   }
                 >
                   <span className="live-dot" />
-                  {past(currentEvent)
-                    ? t("Событие завершено")
-                    : open(currentEvent)
-                      ? t("Приём заявок открыт")
-                      : t("Приём заявок закрыт")}
+                  {open(currentEvent) ? t("Приём заявок открыт") : receptionLabel(currentEvent)}
                 </span>
                 <h3>{t("Присоединяйся к доброму делу")}</h3>
                 <div className="event-facts">
@@ -1135,13 +1136,7 @@ function App() {
                                   (open(e) ? "" : "unavailable")
                                 }
                               >
-                                {past(e)
-                                  ? t("Завершено")
-                                  : e.closed
-                                    ? t("Закрыто организатором")
-                                    : open(e)
-                                      ? t("Приём открыт")
-                                      : t("Приём закрыт")}
+                                {receptionLabel(e)}
                               </span>
                               <button
                                 onClick={() => navigate("/events/" + e.id)}
@@ -1173,20 +1168,25 @@ function App() {
                               {!past(e) && (
                                 <button
                                   className="text-button"
-                                  onClick={() =>
+                                  onClick={() => {
+                                    if (!open(e) && receptionOpeningError(e)) {
+                                      setReopening(true);
+                                      setEventForm(e);
+                                      return;
+                                    }
                                     action(
                                       "/events/" + e.id,
-                                      { closed: !e.closed },
-                                      e.closed
-                                        ? "Приём заявок открыт"
-                                        : "Приём заявок закрыт",
+                                      { closed: open(e) },
+                                      open(e)
+                                        ? "Приём заявок закрыт"
+                                        : "Приём заявок открыт",
                                       "PATCH",
-                                    )
-                                  }
+                                    );
+                                  }}
                                 >
-                                  {e.closed
-                                    ? t("Открыть приём")
-                                    : t("Закрыть приём")}
+                                  {open(e)
+                                    ? t("Закрыть приём")
+                                    : t("Открыть приём")}
                                 </button>
                               )}
                             </div>
@@ -1241,14 +1241,16 @@ function App() {
                             </select>
                           </label>
                         )}
-                        {dashTab === "roster" && selectedEvent !== "all" && (
-                          usesFirebase ? (
+                        {dashTab === "roster" &&
+                          selectedEvent !== "all" &&
+                          (usesFirebase ? (
                             <button
                               type="button"
                               className="button dark"
                               onClick={async () => {
                                 try {
-                                  const { downloadRoster } = await import("./lib/firebase");
+                                  const { downloadRoster } =
+                                    await import("./lib/firebase");
                                   await downloadRoster(selectedEvent, language);
                                 } catch (error) {
                                   notify((error as Error).message);
@@ -1264,8 +1266,7 @@ function App() {
                             >
                               <Download size={17} /> {t(" Скачать CSV")}
                             </a>
-                          )
-                        )}
+                          ))}
                       </div>
                       {dashTab === "roster" ? (
                         <>
@@ -1678,24 +1679,31 @@ function App() {
           subtitle={t(
             "Расскажите о проекте — ваша команда обязательно найдётся.",
           )}
-          onClose={() => setEventForm(null)}
+          onClose={() => {
+            setEventForm(null);
+            setReopening(false);
+          }}
         >
           <EventForm
             event={eventForm === "new" ? null : eventForm}
+            reopening={reopening}
             onSubmit={async (values) => {
               await api(
                 eventForm === "new" ? "/events" : "/events/" + eventForm.id,
                 eventForm === "new" ? "POST" : "PATCH",
-                values,
+                reopening ? { ...values, closed: false } : values,
               );
               await reload();
               setEventForm(null);
+              setReopening(false);
               setDashTab("events");
               navigate("/dashboard");
               notify(
-                eventForm === "new"
-                  ? "Событие опубликовано! Поделитесь ссылкой с волонтёрами."
-                  : "Изменения сохранены.",
+                reopening
+                  ? "Приём заявок открыт"
+                  : eventForm === "new"
+                    ? "Событие опубликовано! Поделитесь ссылкой с волонтёрами."
+                    : "Изменения сохранены.",
               );
             }}
           />
@@ -2417,10 +2425,12 @@ const localDate = (v?: string) => {
 };
 function EventForm({
   event,
+  reopening = false,
   onSubmit,
 }: {
   event: Event | null;
-  onSubmit: (v: unknown) => Promise<void>;
+  reopening?: boolean;
+  onSubmit: (v: Record<string, unknown>) => Promise<void>;
 }) {
   const citiesId = useId();
   const cityInputId = useId();
@@ -2439,6 +2449,13 @@ function EventForm({
       }
       button={event ? t("Сохранить событие") : t("Опубликовать событие")}
     >
+      {reopening && (
+        <p className="inline-info" role="status">
+          {t(
+            "Чтобы открыть приём, укажите будущий дедлайн и убедитесь, что есть свободные места.",
+          )}
+        </p>
+      )}
       <Field
         label={t("Название проекта")}
         name="title"

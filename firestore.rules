@@ -140,9 +140,18 @@ service cloud.firestore {
         && request.resource.data.created_at == request.time && request.resource.data.closed == false
         && request.resource.data.application_count == 0 && request.resource.data.occupied == 0
         && validEvent(request.resource.data);
+      function canOpen(data) {
+        return data.starts_at > request.time && data.deadline > request.time
+          && data.occupied < data.capacity;
+      }
+
       allow update: if (self(resource.data.organization_id) && hasRole('organization') && (
-          (changedOnly(editableFields()) && validEvent(request.resource.data))
-          || (changedOnly(['closed']) && request.resource.data.closed is bool)
+          (changedOnly(editableFields().concat(['closed'])) && validEvent(request.resource.data)
+            && request.resource.data.closed is bool
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['closed'])
+              || request.resource.data.closed || canOpen(request.resource.data)))
+          || (changedOnly(['closed']) && request.resource.data.closed is bool
+            && (request.resource.data.closed || canOpen(request.resource.data)))
         ))
         || countsNewApplication(getAfter(activity(eventId)).data.user_id)
         || countsAcceptedApplication(getAfter(activity(eventId)).data.user_id)
