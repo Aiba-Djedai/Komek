@@ -1231,6 +1231,18 @@ export const messages: Record<string, readonly [string, string]> = {
       "«{0}» жобасына өтініміңіз қабылданбады. Көмектесуге ниет білдіргеніңізге рақмет — каталогта сізді басқа жобалар күтеді.",
       "Your application for “{0}” was declined. Thank you for wanting to help — other projects await you in the catalogue.",
     ],
+  "Новая заявка на «{0}». Волонтёр: {1}.": [
+    "«{0}» жобасына жаңа өтінім. Ерікті: {1}.",
+    "New application for “{0}”. Volunteer: {1}.",
+  ],
+  "Участие в «{0}» подтверждено. Волонтёр: {1}.": [
+    "«{0}» жобасына қатысу расталды. Ерікті: {1}.",
+    "Participation in “{0}” confirmed. Volunteer: {1}.",
+  ],
+  "Здесь появятся новые заявки и подтверждения участия.": [
+    "Жаңа өтінімдер мен қатысу растаулары осында көрсетіледі.",
+    "New applications and participation confirmations will appear here.",
+  ],
   "Подтвердить можно только одобренную заявку.": [
     "Тек мақұлданған өтінімді растауға болады.",
     "Only approved applications can be confirmed.",

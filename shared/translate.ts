@@ -52,6 +52,20 @@ export function translateNotification(language: Language, message: string) {
       "Ваша заявка на «{0}» отклонена. Спасибо за желание помочь — другие проекты ждут вас в каталоге.",
       [declined[1]],
     );
+  const applied = /^Новая заявка на «(.*)»\. Волонтёр: (.*)\.$/s.exec(message);
+  if (applied)
+    return translate(language, "Новая заявка на «{0}». Волонтёр: {1}.", [
+      applied[1],
+      applied[2],
+    ]);
+  const confirmed = /^Участие в «(.*)» подтверждено\. Волонтёр: (.*)\.$/s.exec(
+    message,
+  );
+  if (confirmed)
+    return translate(language, "Участие в «{0}» подтверждено. Волонтёр: {1}.", [
+      confirmed[1],
+      confirmed[2],
+    ]);
   return message;
 }
 

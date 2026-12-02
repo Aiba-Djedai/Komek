@@ -408,21 +408,38 @@ export function createApp(db) {
           .get(e.id, req.user.id)
       )
         throw fail(409, "Вы уже подали заявку на это событие.");
-      const id = Number(
-        db
-          .prepare(
-            "INSERT INTO applications(event_id,user_id,full_name,university,contact,motivation,consent,created_at) VALUES(?,?,?,?,?,?,1,?)",
-          )
-          .run(
-            e.id,
-            req.user.id,
-            full_name.trim(),
-            university.trim(),
-            contact.trim(),
-            String(motivation).slice(0, 2000),
-            iso(),
-          ).lastInsertRowid,
-      );
+      const now = iso();
+      let id;
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        id = Number(
+          db
+            .prepare(
+              "INSERT INTO applications(event_id,user_id,full_name,university,contact,motivation,consent,created_at) VALUES(?,?,?,?,?,?,1,?)",
+            )
+            .run(
+              e.id,
+              req.user.id,
+              full_name.trim(),
+              university.trim(),
+              contact.trim(),
+              String(motivation).slice(0, 2000),
+              now,
+            ).lastInsertRowid,
+        );
+        db.prepare(
+          "INSERT INTO notifications(user_id,application_id,message,created_at) VALUES(?,?,?,?)",
+        ).run(
+          e.organization_id,
+          id,
+          `Новая заявка на «${e.title}». Волонтёр: ${full_name.trim()}.`,
+          now,
+        );
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
       res.status(201).json({
         application: db
           .prepare("SELECT * FROM applications WHERE id=?")
@@ -522,9 +539,25 @@ export function createApp(db) {
         throw fail(409, "Подтвердить можно только одобренную заявку.");
       if (Date.parse(a.starts_at) <= Date.now())
         throw fail(409, "Событие уже началось.");
-      db.prepare(
-        "UPDATE applications SET status='confirmed',confirmed_at=? WHERE id=?",
-      ).run(iso(), a.id);
+      const now = iso();
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.prepare(
+          "UPDATE applications SET status='confirmed',confirmed_at=? WHERE id=?",
+        ).run(now, a.id);
+        db.prepare(
+          "INSERT INTO notifications(user_id,application_id,message,created_at) VALUES(?,?,?,?)",
+        ).run(
+          a.organization_id,
+          a.id,
+          `Участие в «${a.title}» подтверждено. Волонтёр: ${a.full_name}.`,
+          now,
+        );
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
       res.json({ ok: true });
     },
   );

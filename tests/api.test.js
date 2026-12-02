@@ -269,8 +269,10 @@ test("capacity blocks excess acceptance without false notices; capacity can be r
   );
   assert.equal(
     db
-      .prepare("SELECT count(*) n FROM notifications WHERE application_id=?")
-      .get(a2.id).n,
+      .prepare(
+        "SELECT count(*) n FROM notifications WHERE application_id=? AND user_id=?",
+      )
+      .get(a2.id, v2.data.user.id).n,
     0,
   );
   assert.equal(
@@ -452,7 +454,7 @@ test("10-application dry run: exact decisions, timestamped notices and only conf
   assert.equal(
     db
       .prepare(
-        "SELECT count(*) n FROM notifications WHERE application_id IN (SELECT id FROM applications WHERE event_id=?)",
+        "SELECT count(*) n FROM notifications n JOIN applications a ON a.id=n.application_id WHERE a.event_id=? AND n.user_id=a.user_id",
       )
       .get(e.id).n,
     10,

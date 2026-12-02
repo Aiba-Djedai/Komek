@@ -558,34 +558,130 @@ function notification(snapshot: QueryDocumentSnapshot) {
   ];
 }
 
-async function notifications(
-  firebase: Firebase,
-  user: User,
-  markRead: boolean,
+type Notification = {
+  id: string;
+  message: string;
+  created_at: string;
+  read_at: string | null;
+};
+
+// Organizers are notified about new applications and confirmed participation.
+// One read marker per application covers both: a notice is unread when it is
+// newer than the marker.
+function organizerNotifications(
+  snapshot: QueryDocumentSnapshot,
+  titles: Map<string, string>,
+): Notification[] {
+  const data = snapshot.data();
+  const title = titles.get(data.event_id);
+  if (!title || !data.created_at) return [];
+  const readAt = data.org_read_at ? Date.parse(iso(data.org_read_at)) : 0;
+  const notice = (kind: string, at: Timestamp, message: string) => {
+    const created_at = iso(at);
+    return {
+      id: `${data.event_id}~${snapshot.id}~${kind}`,
+      message,
+      created_at,
+      read_at:
+        readAt && readAt >= Date.parse(created_at)
+          ? iso(data.org_read_at)
+          : null,
+    };
+  };
+  const result = [
+    notice(
+      "applied",
+      data.created_at,
+      `Новая заявка на «${title}». Волонтёр: ${data.full_name}.`,
+    ),
+  ];
+  if (data.status === "confirmed" && data.confirmed_at)
+    result.push(
+      notice(
+        "confirmed",
+        data.confirmed_at,
+        `Участие в «${title}» подтверждено. Волонтёр: ${data.full_name}.`,
+      ),
+    );
+  return result;
+}
+
+async function eventTitles(
+  { db }: Firebase,
+  snapshots: QueryDocumentSnapshot[],
 ) {
-  if (user.role !== "volunteer") return { notifications: [] };
+  const ids = [...new Set(snapshots.map((s) => s.data().event_id as string))];
+  const titles = new Map<string, string>();
+  await Promise.all(
+    ids.map(async (id) => {
+      const event = await getDoc(doc(db, "events", id));
+      if (event.exists()) titles.set(id, event.data().title);
+    }),
+  );
+  return titles;
+}
+
+async function markRead(
+  firebase: Firebase,
+  snapshots: QueryDocumentSnapshot[],
+  field: "read_at" | "org_read_at",
+) {
+  for (let index = 0; index < snapshots.length; index += 200) {
+    await runTransaction(firebase.db, async (transaction) => {
+      const pending = await Promise.all(
+        snapshots
+          .slice(index, index + 200)
+          .map(({ ref }) => transaction.get(ref)),
+      );
+      for (const snapshot of pending) {
+        // Volunteers mark a decision read once; organizers move their marker.
+        if (
+          snapshot.exists() &&
+          (field === "org_read_at" || !snapshot.data().read_at)
+        )
+          transaction.update(snapshot.ref, { [field]: serverTimestamp() });
+      }
+    });
+  }
+}
+
+async function notifications(firebase: Firebase, user: User, read: boolean) {
   const snapshots = (await applicationsFor(firebase, user)).docs;
-  if (!markRead)
+  if (user.role === "organization") {
+    const titles = await eventTitles(firebase, snapshots);
+    const list = snapshots.map((snapshot) => ({
+      snapshot,
+      notices: organizerNotifications(snapshot, titles),
+    }));
+    if (read) {
+      await markRead(
+        firebase,
+        list
+          .filter(({ notices }) => notices.some((n) => !n.read_at))
+          .map(({ snapshot }) => snapshot),
+        "org_read_at",
+      );
+      return { ok: true };
+    }
+    return {
+      notifications: list
+        .flatMap(({ notices }) => notices)
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
+    };
+  }
+  if (!read)
     return {
       notifications: snapshots
         .flatMap(notification)
         .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
     };
-
-  const unread = snapshots.filter(
-    (snapshot) => snapshot.data().decision_title && !snapshot.data().read_at,
+  await markRead(
+    firebase,
+    snapshots.filter(
+      (snapshot) => snapshot.data().decision_title && !snapshot.data().read_at,
+    ),
+    "read_at",
   );
-  for (let index = 0; index < unread.length; index += 200) {
-    await runTransaction(firebase.db, async (transaction) => {
-      const pending = await Promise.all(
-        unread.slice(index, index + 200).map(({ ref }) => transaction.get(ref)),
-      );
-      for (const snapshot of pending) {
-        if (snapshot.exists() && !snapshot.data().read_at)
-          transaction.update(snapshot.ref, { read_at: serverTimestamp() });
-      }
-    });
-  }
   return { ok: true };
 }
 
