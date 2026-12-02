@@ -127,6 +127,7 @@ function App() {
   const [reopening, setReopening] = useState(false);
   const [applyEvent, setApplyEvent] = useState<Event | null>(null);
   const [profile, setProfile] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [info, setInfo] = useState<"privacy" | "terms" | null>(null);
   const [toast, setToast] = useState<{
@@ -1032,16 +1033,7 @@ function App() {
                   </button>
                   <button
                     className="button danger"
-                    onClick={async () => {
-                      try {
-                        await api("/auth/logout", "POST");
-                        setUser(null);
-                        navigate("/");
-                        notify("Вы вышли из аккаунта.");
-                      } catch (e) {
-                        notify((e as Error).message);
-                      }
-                    }}
+                    onClick={() => setLogoutOpen(true)}
                   >
                     {t("Выйти из аккаунта")}
                   </button>
@@ -1730,6 +1722,17 @@ function App() {
           />
         </Modal>
       )}
+      {logoutOpen && user && (
+        <LogoutConfirmation
+          onClose={() => setLogoutOpen(false)}
+          onLoggedOut={() => {
+            setLogoutOpen(false);
+            setUser(null);
+            navigate("/");
+            notify("Вы вышли из аккаунта.");
+          }}
+        />
+      )}
       {profile && user && (
         <Modal
           title={t("Мой профиль")}
@@ -1935,12 +1938,14 @@ function Modal({
   onClose,
   children,
   wide = false,
+  compact = false,
 }: {
   title: string;
   subtitle?: string;
   onClose: () => void;
   children: React.ReactNode;
   wide?: boolean;
+  compact?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -1982,7 +1987,9 @@ function Modal({
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
-        className={"modal " + (wide ? "wide" : "")}
+        className={
+          "modal " + (wide ? "wide" : "") + (compact ? " confirmation" : "")
+        }
         ref={ref}
         role="dialog"
         aria-modal="true"
@@ -1995,12 +2002,16 @@ function Modal({
         >
           <X size={21} />
         </button>
-        <div className="modal-language">
-          <LanguageSwitcher />
-        </div>
-        <span className="modal-brand">
-          <Heart size={23} fill="currentColor" />
-        </span>
+        {!compact && (
+          <>
+            <div className="modal-language">
+              <LanguageSwitcher />
+            </div>
+            <span className="modal-brand">
+              <Heart size={23} fill="currentColor" />
+            </span>
+          </>
+        )}
         <h2 id="modal-title">{title}</h2>
         {subtitle && <p className="modal-subtitle">{subtitle}</p>}
         {children}
@@ -2008,6 +2019,63 @@ function Modal({
     </div>
   );
 }
+function LogoutConfirmation({
+  onClose,
+  onLoggedOut,
+}: {
+  onClose: () => void;
+  onLoggedOut: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <Modal
+      compact
+      title={t("Вы точно хотите выйти из аккаунта?")}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+    >
+      {error && (
+        <div className="form-error" role="alert">
+          {t(error)}
+        </div>
+      )}
+      <div className="confirmation-actions">
+        <button
+          className="button danger"
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            if (busy) return;
+            setBusy(true);
+            setError("");
+            try {
+              await api("/auth/logout", "POST");
+              onLoggedOut();
+            } catch (error) {
+              setError((error as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? <LoaderCircle className="spin" size={17} /> : null}
+          {busy ? t("Подождите…") : t("Да")}
+        </button>
+        <button
+          className="button outline"
+          type="button"
+          disabled={busy}
+          onClick={onClose}
+        >
+          {t("Нет")}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 function Field(
   props: React.InputHTMLAttributes<HTMLInputElement> & { label: string },
 ) {

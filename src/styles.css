@@ -3711,3 +3711,25 @@ td small {
 .account-deletion-actions .button {
   flex: 1;
 }
+
+.modal.confirmation {
+  width: 430px;
+  padding-top: 48px;
+}
+.modal.confirmation h2 {
+  margin: 0;
+  text-align: center;
+  font-size: 1.375rem;
+  line-height: 1.4;
+}
+.modal.confirmation .form-error {
+  margin-top: 20px;
+}
+.confirmation-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+}
+.confirmation-actions .button {
+  flex: 1;
+}

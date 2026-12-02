@@ -1,5 +1,9 @@
 // Russian source messages map to Kazakh and English. User content is never translated here.
 export const messages: Record<string, readonly [string, string]> = {
+  "Вы точно хотите выйти из аккаунта?": [
+    "Аккаунттан шыққыңыз келетініне сенімдісіз бе?",
+    "Are you sure you want to log out?",
+  ],
   "Чтобы открыть приём, укажите будущий дедлайн и убедитесь, что есть свободные места.":
     [
       "Қабылдауды ашу үшін болашақ мерзімді көрсетіп, бос орындардың бар екенін тексеріңіз.",
