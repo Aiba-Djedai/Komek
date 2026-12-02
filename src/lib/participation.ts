@@ -1,3 +1,4 @@
+
 import type { Application } from "../types";
 
 // Duration is stored in hours; an event is still in progress after its start.
@@ -17,7 +18,11 @@ export function groupParticipations(
       )
       .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at)),
     completed: applications
-      .filter((a) => a.status === "confirmed" && participationEnd(a) <= now)
+      .filter(
+        (a) =>
+          a.status === "completed" ||
+          (a.status === "confirmed" && participationEnd(a) <= now),
+      )
       .sort((a, b) => participationEnd(b) - participationEnd(a)),
   };
 }

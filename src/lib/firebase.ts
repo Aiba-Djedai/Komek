@@ -1,3 +1,4 @@
+
 import {
   FirebaseError,
   initializeApp,
@@ -383,6 +384,8 @@ async function apply(
       confirmed_at: null,
       notice_sent_at: null,
       read_at: null,
+      completed_at: null,
+      org_read_at: null,
     });
     transaction.set(doc(db, "eventActivity", eventId), { user_id: uid });
     transaction.update(eventRef, {
@@ -430,6 +433,7 @@ async function dashboard(firebase: Firebase, user: User) {
           decision_at: optionalIso(data.decision_at),
           confirmed_at: optionalIso(data.confirmed_at),
           notice_sent_at: optionalIso(data.notice_sent_at),
+          completed_at: optionalIso(data.completed_at ?? null),
         } as Application,
       ];
     })
@@ -437,7 +441,7 @@ async function dashboard(firebase: Firebase, user: User) {
   return { applications };
 }
 
-type ApplicationAction = "decision" | "confirm" | "notice";
+type ApplicationAction = "decision" | "confirm" | "notice" | "complete";
 async function updateApplication(
   { db }: Firebase,
   user: User,
@@ -470,6 +474,17 @@ async function updateApplication(
     }
 
     if (event.organization_id !== user.id) throw Error("Нет доступа к заявке.");
+    if (action === "complete") {
+      if (application.status !== "confirmed")
+        throw Error("Отметить можно только подтверждённое участие.");
+      if (event.starts_at.toMillis() > Date.now())
+        throw Error("Событие ещё не началось.");
+      transaction.update(appRef, {
+        status: "completed",
+        completed_at: serverTimestamp(),
+      });
+      return;
+    }
     if (action === "notice") {
       if (application.status === "pending")
         throw Error("Сначала примите решение.");
@@ -499,22 +514,84 @@ async function updateApplication(
   });
 }
 
-function notification(snapshot: QueryDocumentSnapshot) {
+type Notice = {
+  id: string;
+  message: string;
+  created_at: string;
+  read_at: string | null;
+};
+
+// Notifications are derived from the applicant documents, so no Cloud Functions
+// (and no Blaze plan) are needed. Each document can produce several notices.
+// The read marker (read_at for volunteers, org_read_at for organizations) stores
+// "the last time the list was opened": a notice is unread when it is newer.
+function noticesFor(
+  snapshot: QueryDocumentSnapshot,
+  role: User["role"],
+  titles: Map<string, string>,
+): Notice[] {
   const data = snapshot.data();
-  if (!data.decision_at || !data.decision_title) return [];
+  const base = `${data.event_id}~${snapshot.id}`;
+  const marker: Timestamp | null =
+    (role === "organization" ? data.org_read_at : data.read_at) ?? null;
+  const make = (kind: string, at: Timestamp | null, message: string) =>
+    at
+      ? [
+          {
+            id: `${base}~${kind}`,
+            message,
+            created_at: iso(at),
+            read_at:
+              marker && marker.toMillis() >= at.toMillis() ? iso(marker) : null,
+          },
+        ]
+      : [];
+
+  if (role === "organization") {
+    const title = titles.get(data.event_id);
+    if (!title) return [];
+    return [
+      ...make(
+        "applied",
+        data.created_at,
+        `Новая заявка: ${data.full_name} хочет участвовать в «${title}».`,
+      ),
+      ...make(
+        "confirmed",
+        data.confirmed_at ?? null,
+        `${data.full_name} подтвердил(а) участие в «${title}».`,
+      ),
+    ];
+  }
+
   const title = data.decision_title;
-  const message =
-    data.status === "declined"
-      ? `Ваша заявка на «${title}» отклонена. Спасибо за желание помочь — другие проекты ждут вас в каталоге.`
-      : `Ваша заявка на «${title}» одобрена! Подтвердите участие в личном кабинете.`;
+  if (!data.decision_at || !title) return [];
   return [
-    {
-      id: `${data.event_id}~${snapshot.id}`,
-      message,
-      created_at: iso(data.decision_at),
-      read_at: optionalIso(data.read_at),
-    },
+    ...make(
+      "decision",
+      data.decision_at,
+      data.status === "declined"
+        ? `Ваша заявка на «${title}» отклонена. Спасибо за желание помочь — другие проекты ждут вас в каталоге.`
+        : `Ваша заявка на «${title}» одобрена! Подтвердите участие в личном кабинете.`,
+    ),
+    ...make(
+      "completed",
+      data.completed_at ?? null,
+      `Организатор отметил ваше участие в «${title}» как завершённое. Спасибо за вклад!`,
+    ),
   ];
+}
+
+async function eventTitles({ db }: Firebase, snapshots: QueryDocumentSnapshot[]) {
+  const ids = [...new Set(snapshots.map((s) => s.data().event_id as string))];
+  return new Map(
+    await Promise.all(
+      ids.map(
+        async (id) =>
+          [id, ((await getDoc(doc(db, "events", id))).data()?.title ?? "") as string] as const,
+      ),
+    ),
+  );
 }
 
 async function notifications(
@@ -522,27 +599,31 @@ async function notifications(
   user: User,
   markRead: boolean,
 ) {
-  if (user.role !== "volunteer") return { notifications: [] };
   const snapshots = (await applicationsFor(firebase, user)).docs;
+  const titles =
+    user.role === "organization"
+      ? await eventTitles(firebase, snapshots)
+      : new Map<string, string>();
+  const marker = user.role === "organization" ? "org_read_at" : "read_at";
+
   if (!markRead)
     return {
       notifications: snapshots
-        .flatMap(notification)
+        .flatMap((s) => noticesFor(s, user.role, titles))
         .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
     };
 
-  const unread = snapshots.filter(
-    (snapshot) => snapshot.data().decision_title && !snapshot.data().read_at,
+  const unread = snapshots.filter((s) =>
+    noticesFor(s, user.role, titles).some((n) => !n.read_at),
   );
   for (let index = 0; index < unread.length; index += 200) {
     await runTransaction(firebase.db, async (transaction) => {
       const pending = await Promise.all(
         unread.slice(index, index + 200).map(({ ref }) => transaction.get(ref)),
       );
-      for (const snapshot of pending) {
-        if (snapshot.exists() && !snapshot.data().read_at)
-          transaction.update(snapshot.ref, { read_at: serverTimestamp() });
-      }
+      for (const snapshot of pending)
+        if (snapshot.exists())
+          transaction.update(snapshot.ref, { [marker]: serverTimestamp() });
     });
   }
   return { ok: true };
@@ -633,7 +714,8 @@ export async function firebaseRequest(
     if (
       section === "applications" &&
       ((action === "decision" && method === "PATCH") ||
-        ((action === "confirm" || action === "notice") && method === "POST"))
+        ((action === "confirm" || action === "notice" || action === "complete") &&
+          method === "POST"))
     ) {
       requireRole(user, action === "confirm" ? "volunteer" : "organization");
       await updateApplication(firebase, user, id, action, body);
@@ -678,7 +760,9 @@ export async function downloadRoster(eventId: string, language: Language) {
   const snapshots = await getDocs(collection(event.ref, "applicants"));
   const rows = snapshots.docs
     .map((snapshot) => snapshot.data())
-    .filter((application) => application.status === "confirmed")
+    .filter((application) =>
+      ["confirmed", "completed"].includes(application.status),
+    )
     .sort((a, b) => a.full_name.localeCompare(b.full_name))
     .map((a) => [
       a.full_name,

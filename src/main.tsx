@@ -63,6 +63,7 @@ const getStatuses = (): Record<string, string> => ({
   accepted: t("Ожидает подтверждения"),
   declined: t("Отклонена"),
   confirmed: t("Участие подтверждено"),
+  completed: t("Участие завершено"),
 });
 async function api<T = Record<string, unknown>>(
   path: string,
@@ -370,6 +371,7 @@ function App() {
                 <div className="notice-wrap">
                   <button
                     className="icon-button"
+                    style={{ position: "relative" }}
                     aria-label={t("Уведомления")}
                     onClick={() => {
                       setNotificationsOpen(!notificationsOpen);
@@ -387,7 +389,30 @@ function App() {
                     }}
                   >
                     <Bell size={20} />
-                    {unread > 0 && <i className="notice-dot" />}
+                    {unread > 0 && (
+                      <span
+                        className="notice-badge"
+                        aria-label={t("Непрочитанные уведомления: {0}", [unread])}
+                        style={{
+                          position: "absolute",
+                          top: -6,
+                          right: -6,
+                          minWidth: 20,
+                          height: 20,
+                          padding: "0 5px",
+                          borderRadius: 10,
+                          background: "#e5231b",
+                          color: "#fff",
+                          fontSize: 12,
+                          fontWeight: 700,
+                          lineHeight: "20px",
+                          textAlign: "center",
+                          boxShadow: "0 0 0 2px #fff",
+                        }}
+                      >
+                        {unread > 9 ? "9+" : unread}
+                      </span>
+                    )}
                   </button>
                   {notificationsOpen && (
                     <div className="notice-pop">
@@ -411,7 +436,13 @@ function App() {
                           </button>
                         ))
                       ) : (
-                        <p>{t("Здесь появятся решения по вашим заявкам.")}</p>
+                        <p>
+                          {user.role === "organization"
+                            ? t(
+                                "Здесь появятся новые заявки и подтверждения волонтёров.",
+                              )
+                            : t("Здесь появятся решения по вашим заявкам.")}
+                        </p>
                       )}
                     </div>
                   )}
@@ -1056,8 +1087,9 @@ function App() {
                       ],
                       [
                         t("Подтвердили участие"),
-                        applications.filter((a) => a.status === "confirmed")
-                          .length,
+                        applications.filter(
+                          (a) => a.status === "confirmed" || a.status === "completed",
+                        ).length,
                         CheckCheck,
                       ],
                     ]
@@ -1065,8 +1097,9 @@ function App() {
                       [t("Мои заявки"), applications.length, Send],
                       [
                         t("Подтверждённые участия"),
-                        applications.filter((a) => a.status === "confirmed")
-                          .length,
+                        applications.filter(
+                          (a) => a.status === "confirmed" || a.status === "completed",
+                        ).length,
                         CheckCheck,
                       ],
                       [
@@ -1276,7 +1309,8 @@ function App() {
                           <Roster
                             applications={applications.filter(
                               (a) =>
-                                a.status === "confirmed" &&
+                                (a.status === "confirmed" ||
+                                  a.status === "completed") &&
                                 (selectedEvent === "all" ||
                                   String(a.event_id) === selectedEvent),
                             )}
@@ -1330,6 +1364,13 @@ function App() {
                                       `/applications/${a.id}/notice`,
                                       undefined,
                                       "Время ручной отправки записано.",
+                                    )
+                                  }
+                                  complete={() =>
+                                    action(
+                                      `/applications/${a.id}/complete`,
+                                      undefined,
+                                      "Участие отмечено как завершённое.",
                                     )
                                   }
                                   notify={notify}
@@ -1417,7 +1458,8 @@ function App() {
                                 <Check size={17} /> {t(" Подтвердить участие")}
                               </button>
                             )}
-                          {a.status === "confirmed" && (
+                          {(a.status === "confirmed" ||
+                            a.status === "completed") && (
                             <CircleCheck className="confirmed-icon" size={28} />
                           )}
                         </div>
@@ -2443,11 +2485,13 @@ function Applicant({
   application: a,
   decide,
   markSent,
+  complete,
   notify,
 }: {
   application: Application;
   decide: (s: string) => Promise<void>;
   markSent: () => Promise<void>;
+  complete: () => Promise<void>;
   notify: (s: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -2492,6 +2536,12 @@ function Applicant({
           <span>
             {t("Подтверждено: ")}
             {stamp(a.confirmed_at)}
+          </span>
+        )}
+        {a.completed_at && (
+          <span>
+            {t("Завершено: ")}
+            {stamp(a.completed_at)}
           </span>
         )}
         {a.status === "pending" && elapsed > 44 && (
@@ -2555,6 +2605,24 @@ function Applicant({
                 : t("Внешнее сообщение ещё не отмечено")}
             </span>
           )}
+        </div>
+      )}
+      {a.status === "confirmed" && Date.parse(a.starts_at) <= Date.now() && (
+        <div className="applicant-actions">
+          <button
+            disabled={busy}
+            className="button dark small-button"
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await complete();
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <CircleCheck size={16} /> {t(" Завершить участие")}
+          </button>
         </div>
       )}
       {expanded && (

@@ -1,3 +1,4 @@
+
 export type RecordId = number | string;
 
 export type User = {
@@ -42,6 +43,7 @@ export type Application = {
   decision_at: string | null;
   confirmed_at: string | null;
   notice_sent_at: string | null;
+  completed_at?: string | null;
   title: string;
   starts_at: string;
   location?: string;

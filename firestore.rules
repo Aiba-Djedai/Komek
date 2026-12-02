@@ -122,7 +122,8 @@ service cloud.firestore {
         function validApplication(data, event) {
           return data.keys().hasOnly(['user_id', 'event_id', 'organization_id', 'full_name',
             'university', 'contact', 'motivation', 'consent', 'status', 'created_at',
-            'decision_at', 'decision_title', 'confirmed_at', 'notice_sent_at', 'read_at'])
+            'decision_at', 'decision_title', 'confirmed_at', 'notice_sent_at', 'read_at',
+            'completed_at', 'org_read_at'])
             && data.user_id == uid && data.event_id == eventId
             && data.organization_id == event.organization_id && data.consent == true
             && bounded(data.full_name, 2, 200) && bounded(data.university, 2, 200)
@@ -131,6 +132,7 @@ service cloud.firestore {
             && data.status == 'pending' && data.created_at == request.time && data.decision_at == null
             && data.decision_title == null && data.confirmed_at == null
             && data.notice_sent_at == null && data.read_at == null
+            && data.completed_at == null && data.org_read_at == null
             && event.closed == false && event.deadline > request.time && event.starts_at > request.time
             && event.occupied < event.capacity
             && getAfter(eventPath(eventId)).data.application_count == event.application_count + 1
@@ -155,6 +157,13 @@ service cloud.firestore {
             decision(request.resource.data, get(eventPath(eventId)).data)
             || (changedOnly(['notice_sent_at']) && resource.data.status != 'pending'
               && resource.data.notice_sent_at == null && request.resource.data.notice_sent_at == request.time)
+            // Complete button: only a confirmed participant, only after the event has started.
+            || (changedOnly(['status', 'completed_at']) && resource.data.status == 'confirmed'
+              && request.resource.data.status == 'completed'
+              && request.resource.data.completed_at == request.time
+              && get(eventPath(eventId)).data.starts_at <= request.time)
+            // Organization marks its own notifications as read.
+            || (changedOnly(['org_read_at']) && request.resource.data.org_read_at == request.time)
           )
         ) || (
           self(uid) && (
@@ -162,7 +171,7 @@ service cloud.firestore {
               && request.resource.data.status == 'confirmed' && request.resource.data.confirmed_at == request.time
               && get(eventPath(eventId)).data.starts_at > request.time)
             || (changedOnly(['read_at']) && resource.data.decision_at is timestamp
-              && resource.data.read_at == null && request.resource.data.read_at == request.time)
+              && request.resource.data.read_at == request.time)
           )
         );
       }

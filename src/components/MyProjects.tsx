@@ -1,3 +1,4 @@
+
 import { t } from "../lib/i18n";
 import { useState } from "react";
 import {
@@ -18,6 +19,7 @@ const getStatuses = (): Record<string, string> => ({
   pending: t("Заявка на рассмотрении"),
   accepted: t("Нужно подтвердить участие"),
   confirmed: t("Участие подтверждено"),
+  completed: t("Участие завершено"),
 });
 const projectStamp = (value: string) =>
   t("{0} в {1}", [

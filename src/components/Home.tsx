@@ -1,3 +1,4 @@
+
 import { t } from "../lib/i18n";
 import "./Home.css";
 import {
@@ -45,7 +46,9 @@ export function OrganizationHome({
   onCatalog,
 }: OrganizationHomeProps) {
   const pending = applications.filter((a) => a.status === "pending");
-  const confirmed = applications.filter((a) => a.status === "confirmed");
+  const confirmed = applications.filter((a) =>
+    ["confirmed", "completed"].includes(a.status),
+  );
   const recentApplications = [...applications]
     .sort(
       (a, b) =>
@@ -297,11 +300,13 @@ export function OrganizationHome({
                       <small>
                         {a.status === "pending"
                           ? t("Ожидает вашего решения")
-                          : a.status === "confirmed"
-                            ? t("Участие подтверждено")
-                            : a.status === "accepted"
-                              ? t("Ждём подтверждения участника")
-                              : t("Заявка отклонена")}
+                          : a.status === "completed"
+                            ? t("Участие завершено")
+                            : a.status === "confirmed"
+                              ? t("Участие подтверждено")
+                              : a.status === "accepted"
+                                ? t("Ждём подтверждения участника")
+                                : t("Заявка отклонена")}
                       </small>
                     </span>
                     <ArrowUpRight size={16} />
@@ -513,7 +518,9 @@ export function VolunteerHome({
             <strong>
               {loading
                 ? "…"
-                : applications.filter((a) => a.status === "confirmed").length}
+                : applications.filter((a) =>
+                    ["confirmed", "completed"].includes(a.status),
+                  ).length}
             </strong>
             <span>{t("Участие подтверждено")}</span>
           </span>

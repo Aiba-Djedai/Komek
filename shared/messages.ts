@@ -1,3 +1,4 @@
+
 // Russian source messages map to Kazakh and English. User content is never translated here.
 export const messages: Record<string, readonly [string, string]> = {
   "Абайская область": ["Абай облысы", "Abai Region"],
@@ -1184,4 +1185,35 @@ export const messages: Record<string, readonly [string, string]> = {
       "Kömek — Алматының еріктілік жобалары. Игі ісіңізді тауып, өтінім беріңіз және өзгерістердің бір бөлігі болыңыз.",
       "Kömek — volunteer projects in Almaty. Find your cause, apply and be part of the change.",
     ],
+  "Новая заявка: {0} хочет участвовать в «{1}».": [
+    "Жаңа өтінім: {0} «{1}» іс-шарасына қатысқысы келеді.",
+    "New application: {0} wants to take part in «{1}».",
+  ],
+  "{0} подтвердил(а) участие в «{1}».": [
+    "{0} «{1}» іс-шарасына қатысуын растады.",
+    "{0} confirmed participation in «{1}».",
+  ],
+  "Организатор отметил ваше участие в «{0}» как завершённое. Спасибо за вклад!": [
+    "Ұйымдастырушы «{0}» іс-шарасына қатысуыңызды аяқталған деп белгіледі. Үлесіңіз үшін рақмет!",
+    "The organizer marked your participation in «{0}» as completed. Thank you for your contribution!",
+  ],
+  "Завершить участие": ["Қатысуды аяқтау", "Mark as completed"],
+  "Участие завершено": ["Қатысу аяқталды", "Participation completed"],
+  "Участие отмечено как завершённое.": [
+    "Қатысу аяқталған деп белгіленді.",
+    "Participation marked as completed.",
+  ],
+  "Событие ещё не началось.": [
+    "Іс-шара әлі басталған жоқ.",
+    "The event has not started yet.",
+  ],
+  "Отметить можно только подтверждённое участие.": [
+    "Тек расталған қатысуды ғана белгілеуге болады.",
+    "Only confirmed participation can be marked.",
+  ],
+  "Завершено: ": ["Аяқталды: ", "Completed: "],
+  "Здесь появятся новые заявки и подтверждения волонтёров.": [
+    "Мұнда жаңа өтінімдер мен еріктілердің растаулары пайда болады.",
+    "New applications and volunteer confirmations will appear here.",
+  ],
 };
