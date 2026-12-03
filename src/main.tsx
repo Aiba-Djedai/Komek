@@ -411,7 +411,14 @@ function App() {
                   >
                     <Bell size={20} className="notice-bell" />
                     {unread > 0 && (
-                      <i className="notice-dot" aria-hidden="true" />
+                      // Re-mounted on each change so the pop-in replays.
+                      <i
+                        key={unread}
+                        className="notice-count"
+                        aria-hidden="true"
+                      >
+                        {unread > 9 ? "9+" : unread}
+                      </i>
                     )}
                   </button>
                   {notificationsOpen && (
