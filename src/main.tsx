@@ -399,10 +399,10 @@ function App() {
                       if (!notificationsOpen && unread)
                         api("/notifications/read", "POST")
                           .then(() =>
-                            setNotices(
-                              notices.map((n) => ({
+                            setNotices((current) =>
+                              current.map((n) => ({
                                 ...n,
-                                read_at: new Date().toISOString(),
+                                read_at: n.read_at || new Date().toISOString(),
                               })),
                             ),
                           )

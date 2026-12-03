@@ -901,8 +901,13 @@ export async function firebaseRequest(
     }
     if (path === "/dashboard" && method === "GET")
       return await dashboard(firebase, user);
-    if (section === "notifications" && (method === "GET" || action === "read"))
-      return await notifications(firebase, user, action === "read");
+    // "/notifications/read" splits into section "notifications" and id "read".
+    if (section === "notifications" && !action) {
+      if (method === "GET" && !id)
+        return await notifications(firebase, user, false);
+      if (method === "POST" && id === "read")
+        return await notifications(firebase, user, true);
+    }
     throw Error("Маршрут не найден.");
   } catch (error) {
     if (!(error instanceof FirebaseError)) throw error;
