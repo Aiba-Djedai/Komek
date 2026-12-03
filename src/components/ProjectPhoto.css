@@ -1,0 +1,41 @@
+.project-photo {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.project-photo-label {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.project-photo-preview {
+  display: block;
+  width: 100%;
+  max-height: 240px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.project-photo-picker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 84px;
+  padding: 18px;
+  border: 2px dashed #9eb490;
+  border-radius: 10px;
+  background: #f0f4ec;
+  color: var(--green);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.project-photo-picker:hover:not(:disabled) {
+  background: #e6eedf;
+  border-color: var(--green);
+}
+.project-photo-hint {
+  margin: 0;
+  color: #697369;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}

@@ -1,0 +1,49 @@
+name: Publish Komek to Firebase
+
+on:
+  push:
+    branches:
+      - feat/firebase-migration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firebase-komek-70ddd
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'Aiba-Djedai/Komek' && github.ref == 'refs/heads/feat/firebase-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-fund
+
+      - name: Run tests
+        run: npm test
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          project_id: komek-70ddd
+          workload_identity_provider: projects/953731008531/locations/global/workloadIdentityPools/komek-github/providers/github
+          service_account: github-firebase-deploy@komek-70ddd.iam.gserviceaccount.com
+
+      # firebase.json runs build:firebase before uploading Hosting files.
+      - name: Build and publish Hosting and Firestore
+        run: npx --yes firebase-tools@15.37.0 deploy --project komek-70ddd --only firestore,hosting --non-interactive
