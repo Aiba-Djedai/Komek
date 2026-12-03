@@ -282,6 +282,17 @@ function App() {
   };
   const ownedEvents = events.filter((e) => e.organization_id === user?.id);
   const unread = notices.filter((n) => !n.read_at).length;
+  // Shake the bell once whenever the number of unread notifications grows.
+  const previousUnread = useRef(0);
+  const [ringing, setRinging] = useState(false);
+  useEffect(() => {
+    const grew = unread > previousUnread.current;
+    previousUnread.current = unread;
+    if (!grew) return;
+    setRinging(true);
+    const timer = setTimeout(() => setRinging(false), 1000);
+    return () => clearTimeout(timer);
+  }, [unread]);
   const currentEvent = route.startsWith("/events/")
     ? events.find((e) => String(e.id) === route.split("/")[2])
     : null;
@@ -379,7 +390,9 @@ function App() {
               <>
                 <div className="notice-wrap">
                   <button
-                    className="icon-button"
+                    className={
+                      "icon-button notice-button" + (ringing ? " ringing" : "")
+                    }
                     aria-label={t("Уведомления")}
                     onClick={() => {
                       setNotificationsOpen(!notificationsOpen);
@@ -396,8 +409,10 @@ function App() {
                           .catch((e) => notify(e.message));
                     }}
                   >
-                    <Bell size={20} />
-                    {unread > 0 && <i className="notice-dot" />}
+                    <Bell size={20} className="notice-bell" />
+                    {unread > 0 && (
+                      <i className="notice-dot" aria-hidden="true" />
+                    )}
                   </button>
                   {notificationsOpen && (
                     <div className="notice-pop">
