@@ -129,6 +129,7 @@ function App() {
   const [applyEvent, setApplyEvent] = useState<Event | null>(null);
   const [profile, setProfile] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const [deleteProject, setDeleteProject] = useState<Event | null>(null);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [info, setInfo] = useState<"privacy" | "terms" | null>(null);
   const [toast, setToast] = useState<{
@@ -701,7 +702,7 @@ function App() {
               </>
             )}
             <Catalog
-              events={events}
+              events={events.filter((event) => !event.deleting)}
               filters={filters}
               onChange={setFilters}
               favoritesOnly={favoritesOnly}
@@ -1155,7 +1156,9 @@ function App() {
                                   (open(e) ? "" : "unavailable")
                                 }
                               >
-                                {receptionLabel(e)}
+                                {e.deleting
+                                  ? t("Проект удаляется.")
+                                  : receptionLabel(e)}
                               </span>
                               <button
                                 onClick={() => navigate("/events/" + e.id)}
@@ -1169,22 +1172,31 @@ function App() {
                               </p>
                             </div>
                             <div className="manage-actions">
-                              <button
-                                className="button outline"
-                                onClick={() => {
-                                  setSelectedEvent(String(e.id));
-                                  setDashTab("applications");
-                                }}
-                              >
-                                {t("Заявки")}
-                              </button>
+                              <div className="manage-primary-actions">
+                                <button
+                                  className="button outline"
+                                  onClick={() => {
+                                    setSelectedEvent(String(e.id));
+                                    setDashTab("applications");
+                                  }}
+                                >
+                                  {t("Заявки")}
+                                </button>
+                                <button
+                                  className="button danger"
+                                  onClick={() => setDeleteProject(e)}
+                                >
+                                  {t("Удалить проект")}
+                                </button>
+                              </div>
                               <button
                                 className="text-button"
+                                disabled={e.deleting}
                                 onClick={() => setEventForm(e)}
                               >
                                 {t("Редактировать")}
                               </button>
-                              {!past(e) && (
+                              {!past(e) && !e.deleting && (
                                 <button
                                   className="text-button"
                                   onClick={() => {
@@ -1752,13 +1764,38 @@ function App() {
         </Modal>
       )}
       {logoutOpen && user && (
-        <LogoutConfirmation
+        <Confirmation
+          title={t("Вы точно хотите выйти из аккаунта?")}
           onClose={() => setLogoutOpen(false)}
-          onLoggedOut={() => {
+          onConfirm={async () => {
+            await api("/auth/logout", "POST");
             setLogoutOpen(false);
             setUser(null);
             navigate("/");
             notify("Вы вышли из аккаунта.");
+          }}
+        />
+      )}
+      {deleteProject && user?.role === "organization" && (
+        <Confirmation
+          title={t("Вы точно хотите удалить свой проект")}
+          subtitle={t(
+            "Проект, заявки и связанные уведомления будут удалены без возможности восстановления.",
+          )}
+          onClose={() => setDeleteProject(null)}
+          onConfirm={async () => {
+            const id = deleteProject.id;
+            await api("/events/" + id, "DELETE");
+            setDeleteProject(null);
+            setEvents((current) => current.filter((event) => event.id !== id));
+            setApplications((current) =>
+              current.filter((application) => application.event_id !== id),
+            );
+            if (selectedEvent === String(id)) setSelectedEvent("all");
+            notify("Проект удалён.");
+            await Promise.all([reload(), loadPrivate()]).catch((error) =>
+              notify(error.message),
+            );
           }}
         />
       )}
@@ -2048,19 +2085,24 @@ function Modal({
     </div>
   );
 }
-function LogoutConfirmation({
+function Confirmation({
+  title,
+  subtitle,
   onClose,
-  onLoggedOut,
+  onConfirm,
 }: {
+  title: string;
+  subtitle?: string;
   onClose: () => void;
-  onLoggedOut: () => void;
+  onConfirm: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return (
     <Modal
       compact
-      title={t("Вы точно хотите выйти из аккаунта?")}
+      title={title}
+      subtitle={subtitle}
       onClose={() => {
         if (!busy) onClose();
       }}
@@ -2080,8 +2122,7 @@ function LogoutConfirmation({
             setBusy(true);
             setError("");
             try {
-              await api("/auth/logout", "POST");
-              onLoggedOut();
+              await onConfirm();
             } catch (error) {
               setError((error as Error).message);
             } finally {

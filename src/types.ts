@@ -12,6 +12,7 @@ export type User = {
 };
 export type Event = {
   id: RecordId;
+  deleting?: boolean;
   organization_id: RecordId;
   organization: string;
   title: string;

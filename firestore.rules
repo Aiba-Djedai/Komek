@@ -1,4 +1,6 @@
 rules_version = '2';
+// events.deleting is an optional, one-way owner deletion lock. While true,
+// applications cannot be created or updated; the owner may clean up children.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
@@ -35,6 +37,10 @@ service cloud.firestore {
 
     function activeAccount(uid) {
       return exists(profile(uid)) && !deletingAccount(uid);
+    }
+
+    function deletingEvent(eventId) {
+      return get(eventPath(eventId)).data.get('deleting', false) == true;
     }
 
     function hasRole(role) {
@@ -147,19 +153,30 @@ service cloud.firestore {
           && data.occupied < data.capacity;
       }
 
-      allow update: if (self(resource.data.organization_id) && hasRole('organization') && (
-          (changedOnly(editableFields().concat(['closed'])) && validEvent(request.resource.data)
-            && request.resource.data.closed is bool
-            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['closed'])
-              || request.resource.data.closed || canOpen(request.resource.data)))
-          || (changedOnly(['closed']) && request.resource.data.closed is bool
-            && (request.resource.data.closed || canOpen(request.resource.data)))
-        ))
+      function validDeletion(data) {
+        return changedOnly(['deleting', 'closed'])
+          && data.deleting == true && data.closed == true;
+      }
+
+      function validEdit(data) {
+        return resource.data.get('deleting', false) == false && (
+          (changedOnly(editableFields().concat(['closed'])) && validEvent(data)
+            && data.closed is bool
+            && (!data.diff(resource.data).affectedKeys().hasAny(['closed'])
+              || data.closed || canOpen(data)))
+          || (changedOnly(['closed']) && data.closed is bool
+            && (data.closed || canOpen(data)))
+        );
+      }
+
+      allow update: if (self(resource.data.organization_id) && hasRole('organization')
+          && (validDeletion(request.resource.data) || validEdit(request.resource.data)))
         || countsNewApplication(getAfter(activity(eventId)).data.user_id)
         || countsAcceptedApplication(getAfter(activity(eventId)).data.user_id)
         || (signedIn() && countsRemovedApplication());
       allow delete: if self(resource.data.organization_id)
-        && deletingAccount(resource.data.organization_id);
+        && (deletingAccount(resource.data.organization_id)
+          || (hasRole('organization') && resource.data.get('deleting', false) == true));
 
       match /applicants/{uid} {
         function validApplication(data, event) {
@@ -177,6 +194,7 @@ service cloud.firestore {
             && data.notice_sent_at == null && data.read_at == null
             && data.get('org_read_at', null) == null
             && activeAccount(event.organization_id)
+            && event.get('deleting', false) == false
             && event.closed == false && event.deadline > request.time && event.starts_at > request.time
             && event.occupied < event.capacity
             && getAfter(eventPath(eventId)).data.application_count == event.application_count + 1
@@ -198,7 +216,11 @@ service cloud.firestore {
         allow create: if self(uid) && hasRole('volunteer')
           && validApplication(request.resource.data, get(eventPath(eventId)).data);
         allow delete: if (
-          self(resource.data.organization_id) && deletingAccount(resource.data.organization_id)
+          self(resource.data.organization_id) && (
+            deletingAccount(resource.data.organization_id)
+            || (hasRole('organization') && deletingEvent(eventId)
+              && get(eventPath(eventId)).data.organization_id == request.auth.uid)
+          )
         ) || (
           self(uid) && deletingAccount(uid) && (
             !exists(eventPath(eventId))
@@ -208,14 +230,14 @@ service cloud.firestore {
           )
         );
         allow update: if (
-          self(resource.data.organization_id) && hasRole('organization') && (
+          self(resource.data.organization_id) && hasRole('organization') && !deletingEvent(eventId) && (
             decision(request.resource.data, get(eventPath(eventId)).data)
             || (changedOnly(['notice_sent_at']) && resource.data.status != 'pending'
               && resource.data.notice_sent_at == null && request.resource.data.notice_sent_at == request.time)
             || (changedOnly(['org_read_at']) && request.resource.data.org_read_at == request.time)
           )
         ) || (
-          self(uid) && activeAccount(uid) && activeAccount(resource.data.organization_id) && (
+          self(uid) && activeAccount(uid) && activeAccount(resource.data.organization_id) && !deletingEvent(eventId) && (
             (changedOnly(['status', 'confirmed_at']) && resource.data.status == 'accepted'
               && request.resource.data.status == 'confirmed' && request.resource.data.confirmed_at == request.time
               && get(eventPath(eventId)).data.starts_at > request.time)
@@ -234,7 +256,8 @@ service cloud.firestore {
       allow list: if self(resource.data.user_id);
       allow delete: if (self(resource.data.user_id) && deletingAccount(request.auth.uid))
         || (self(get(eventPath(eventId)).data.organization_id)
-          && deletingAccount(request.auth.uid));
+          && (deletingAccount(request.auth.uid)
+            || (hasRole('organization') && deletingEvent(eventId))));
       allow create, update: if signedIn()
         && request.resource.data.keys().hasOnly(['user_id'])
         && request.resource.data.user_id is string

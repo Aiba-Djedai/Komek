@@ -1894,6 +1894,11 @@ img {
   font-size: 11px;
   padding: 8px 20px;
 }
+.manage-primary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .manage-actions .text-button {
   font-size: 10px;
   color: #85966f;
@@ -3236,6 +3241,7 @@ td small {
   }
   .manage-actions {
     flex-direction: row;
+    flex-wrap: wrap;
     justify-content: space-between;
     width: 100%;
     border-top: 1px solid #eaf0e1;

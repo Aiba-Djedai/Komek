@@ -1,5 +1,17 @@
 // Russian source messages map to Kazakh and English. User content is never translated here.
 export const messages: Record<string, readonly [string, string]> = {
+  "Удалить проект": ["Жобаны жою", "Delete project"],
+  "Вы точно хотите удалить свой проект": [
+    "Жобаңызды жойғыңыз келетініне сенімдісіз бе?",
+    "Are you sure you want to delete your project?",
+  ],
+  "Проект, заявки и связанные уведомления будут удалены без возможности восстановления.":
+    [
+      "Жоба, өтінімдер және оларға қатысты хабарландырулар біржола жойылады.",
+      "The project, applications and related notifications will be permanently deleted.",
+    ],
+  "Проект удалён.": ["Жоба жойылды.", "Project deleted."],
+  "Проект удаляется.": ["Жоба жойылуда.", "The project is being deleted."],
   "Выберите корректную фотографию проекта.": [
     "Жобаның жарамды фотосуретін таңдаңыз.",
     "Choose a valid project photo.",

@@ -336,6 +336,22 @@ export function createApp(db) {
       .run(req.user.id, ...values, iso());
     res.status(201).json({ event: eventById(result.lastInsertRowid) });
   });
+  app.delete("/api/events/:id", auth, role("organization"), (req, res) => {
+    const event = owned(req.params.id, req.user);
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      db.prepare(
+        "DELETE FROM notifications WHERE application_id IN (SELECT id FROM applications WHERE event_id=?)",
+      ).run(event.id);
+      db.prepare("DELETE FROM applications WHERE event_id=?").run(event.id);
+      db.prepare("DELETE FROM events WHERE id=?").run(event.id);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+    res.json({ ok: true });
+  });
   app.patch("/api/events/:id", auth, role("organization"), (req, res) => {
     const e = owned(req.params.id, req.user);
     if (

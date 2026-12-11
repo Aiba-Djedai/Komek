@@ -236,7 +236,7 @@ async function register(firebase: Firebase, values: Input) {
   return { user: { ...profile, id: account.uid } };
 }
 
-async function readEvents({ db }: Firebase) {
+async function readEvents({ db, auth }: Firebase) {
   const events = await getDocs(collection(db, "events"));
   const ids = [
     ...new Set(
@@ -252,6 +252,11 @@ async function readEvents({ db }: Firebase) {
     ),
   );
   return events.docs
+    .filter(
+      (snapshot) =>
+        !snapshot.data().deleting ||
+        snapshot.data().organization_id === auth.currentUser?.uid,
+    )
     .map((snapshot) => {
       const data = snapshot.data();
       return {
@@ -339,6 +344,7 @@ async function editEvent(
     if (!event) throw Error("Событие не найдено.");
     if (event.organization_id !== uid)
       throw Error("У вас нет доступа к этому событию.");
+    if (event.deleting) throw Error("Проект удаляется.");
     if (typeof body.closed === "boolean" && Object.keys(body).length === 1) {
       if (!body.closed) {
         const error = receptionOpeningError({
@@ -372,6 +378,33 @@ async function editEvent(
   });
 }
 
+// Lock before removing bounded batches. The lock survives a failed request,
+// so the owner can resume without allowing new applications in the meantime.
+async function deleteEvent({ db }: Firebase, id: string, uid: string) {
+  const ref = doc(db, "events", id);
+  await runTransaction(db, async (transaction) => {
+    const event = (await transaction.get(ref)).data();
+    if (!event) return;
+    if (event.organization_id !== uid)
+      throw Error("У вас нет доступа к этому событию.");
+    transaction.update(ref, { deleting: true, closed: true });
+  });
+  // Repeating an already completed deletion is harmless.
+  if (!(await getDoc(ref)).exists()) return;
+  const applicants = query(collection(ref, "applicants"), limit(100));
+  let snapshots = await getDocs(applicants);
+  while (!snapshots.empty) {
+    const batch = writeBatch(db);
+    snapshots.docs.forEach(({ ref }) => batch.delete(ref));
+    await batch.commit();
+    snapshots = await getDocs(applicants);
+  }
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "eventActivity", id));
+  batch.delete(ref);
+  await batch.commit();
+}
+
 async function apply(
   { db }: Firebase,
   eventId: string,
@@ -398,7 +431,7 @@ async function apply(
   const applicationRef = doc(eventRef, "applicants", uid);
   await runTransaction(db, async (transaction) => {
     const event = (await transaction.get(eventRef)).data();
-    if (!event) throw Error("Событие не найдено.");
+    if (!event || event.deleting) throw Error("Событие не найдено.");
     if (
       event.closed ||
       event.deadline.toMillis() <= Date.now() ||
@@ -457,7 +490,7 @@ async function dashboard(firebase: Firebase, user: User) {
     .flatMap((snapshot) => {
       const data = snapshot.data();
       const event = events.get(data.event_id);
-      if (!event) return [];
+      if (!event || event.deleting) return [];
       return [
         {
           ...data,
@@ -496,7 +529,8 @@ async function updateApplication(
     ]);
     const event = eventSnapshot.data();
     const application = appSnapshot.data();
-    if (!event || !application) throw Error("Заявка не найдена.");
+    if (!event || event.deleting || !application)
+      throw Error("Заявка не найдена.");
     if (action === "confirm") {
       if (uid !== user.id) throw Error("Нет доступа к заявке.");
       if (application.status !== "accepted")
@@ -887,6 +921,10 @@ export async function firebaseRequest(
       }
       if (method === "PATCH" && id) {
         await editEvent(firebase, id, user.id, body);
+        return { ok: true };
+      }
+      if (method === "DELETE" && id) {
+        await deleteEvent(firebase, id, user.id);
         return { ok: true };
       }
     }
