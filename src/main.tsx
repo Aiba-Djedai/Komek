@@ -1,4 +1,5 @@
 import { getLanguage, notificationText, t, useLanguage } from "./lib/i18n";
+import { trackPageView, trackSuccessfulRequest } from "./lib/analytics";
 import { ProjectPhoto } from "./components/ProjectPhoto";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import React, { useEffect, useId, useRef, useState } from "react";
@@ -73,7 +74,9 @@ async function api<T = Record<string, unknown>>(
 ): Promise<T> {
   if (usesFirebase) {
     const { firebaseRequest } = await import("./lib/firebase");
-    return (await firebaseRequest(path, method, body)) as T;
+    const result = await firebaseRequest(path, method, body);
+    trackSuccessfulRequest(path, method);
+    return result as T;
   }
   let r: Response;
   let data;
@@ -113,6 +116,9 @@ function useRoute() {
 function App() {
   const language = useLanguage();
   const [route, navigate] = useRoute();
+  useEffect(() => {
+    trackPageView(route);
+  }, [route]);
   const [user, setUser] = useState<User | null>(null);
   const [events, setEvents] = useState<Event[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
@@ -1908,6 +1914,11 @@ function App() {
                 <p>
                   {t(
                     "Заявку видите вы и организация, которая создала событие. Подтверждённый состав с именем и контактом доступен только этой организации. Заявки не публикуются в каталоге.",
+                  )}
+                </p>
+                <p>
+                  {t(
+                    "Для статистики посещений и действий используется Google Analytics. Сервис может сохранять идентификатор браузера в cookie. Имена, email, контакты и тексты заявок не передаются в события аналитики.",
                   )}
                 </p>
                 <p>

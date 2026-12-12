@@ -1,5 +1,9 @@
 // Russian source messages map to Kazakh and English. User content is never translated here.
 export const messages: Record<string, readonly [string, string]> = {
+  "Для статистики посещений и действий используется Google Analytics. Сервис может сохранять идентификатор браузера в cookie. Имена, email, контакты и тексты заявок не передаются в события аналитики.": [
+    "Кірулер мен әрекеттер статистикасы үшін Google Analytics қолданылады. Сервис браузер идентификаторын cookie файлында сақтауы мүмкін. Аты-жөндер, email, байланыс деректері және өтінім мәтіндері аналитика оқиғаларына жіберілмейді.",
+    "Google Analytics is used for visit and activity statistics. It may store a browser identifier in cookies. Names, emails, contact details and application text are not sent in analytics events.",
+  ],
   "Удалить проект": ["Жобаны жою", "Delete project"],
   "Вы точно хотите удалить свой проект": [
     "Жобаңызды жойғыңыз келетініне сенімдісіз бе?",

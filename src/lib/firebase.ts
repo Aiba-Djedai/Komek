@@ -1,8 +1,5 @@
-import {
-  FirebaseError,
-  initializeApp,
-  type FirebaseOptions,
-} from "firebase/app";
+import { FirebaseError } from "firebase/app";
+import { firebaseApp, usesFirebaseEmulators as emulator } from "./firebase-app";
 import {
   connectAuthEmulator,
   createUserWithEmailAndPassword,
@@ -49,24 +46,8 @@ const connectionError = "Ошибка соединения.";
 const signInRequired = "Войдите в аккаунт, чтобы продолжить.";
 const wrongCredentials = "Неверный email или пароль.";
 const duplicateEmail = "Этот email уже зарегистрирован.";
-const emulator =
-  import.meta.env.DEV && import.meta.env.VITE_FIREBASE_EMULATORS === "true";
-const localProject = "demo-komek";
-
 async function initialize() {
-  let config: FirebaseOptions;
-  if (emulator) {
-    config = {
-      projectId: localProject,
-      apiKey: "demo-key",
-      appId: "demo-komek",
-    };
-  } else {
-    const response = await fetch("/__/firebase/init.json");
-    if (!response.ok) throw Error(connectionError);
-    config = await response.json();
-  }
-  const app = initializeApp(config);
+  const app = await firebaseApp();
   const auth = getAuth(app);
   const db = getFirestore(app);
   if (emulator) {
