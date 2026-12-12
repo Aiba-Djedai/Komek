@@ -1189,37 +1189,39 @@ function App() {
                                   {t("Удалить проект")}
                                 </button>
                               </div>
-                              <button
-                                className="text-button"
-                                disabled={e.deleting}
-                                onClick={() => setEventForm(e)}
-                              >
-                                {t("Редактировать")}
-                              </button>
-                              {!past(e) && !e.deleting && (
+                              <div className="manage-secondary-actions">
                                 <button
-                                  className="text-button"
-                                  onClick={() => {
-                                    if (!open(e) && receptionOpeningError(e)) {
-                                      setReopening(true);
-                                      setEventForm(e);
-                                      return;
-                                    }
-                                    action(
-                                      "/events/" + e.id,
-                                      { closed: open(e) },
-                                      open(e)
-                                        ? "Приём заявок закрыт"
-                                        : "Приём заявок открыт",
-                                      "PATCH",
-                                    );
-                                  }}
+                                  className="button outline"
+                                  disabled={e.deleting}
+                                  onClick={() => setEventForm(e)}
                                 >
-                                  {open(e)
-                                    ? t("Закрыть приём")
-                                    : t("Открыть приём")}
+                                  {t("Редактировать")}
                                 </button>
-                              )}
+                                {!past(e) && !e.deleting && (
+                                  <button
+                                    className="button outline"
+                                    onClick={() => {
+                                      if (!open(e) && receptionOpeningError(e)) {
+                                        setReopening(true);
+                                        setEventForm(e);
+                                        return;
+                                      }
+                                      action(
+                                        "/events/" + e.id,
+                                        { closed: open(e) },
+                                        open(e)
+                                          ? "Приём заявок закрыт"
+                                          : "Приём заявок открыт",
+                                        "PATCH",
+                                      );
+                                    }}
+                                  >
+                                    {open(e)
+                                      ? t("Закрыть приём")
+                                      : t("Открыть приём")}
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           </div>
                         ))}
