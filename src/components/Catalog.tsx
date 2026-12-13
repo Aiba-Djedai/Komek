@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { trackCatalogFilter, trackCatalogSearch } from "../lib/analytics";
 import {
   ArrowUpRight,
   Bookmark,
@@ -61,6 +62,19 @@ export function Catalog({
     return () => media.removeEventListener("change", resize);
   }, []);
   const filtered = filterCatalog(events, filters, favoritesOnly ? saved : null);
+  const lastSearch = useRef(filters.search);
+  useEffect(() => {
+    if (filters.search === lastSearch.current) return;
+    if (!filters.search.trim()) {
+      lastSearch.current = filters.search;
+      return;
+    }
+    const timer = setTimeout(() => {
+      lastSearch.current = filters.search;
+      trackCatalogSearch(filters.search, filtered.length);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [filters.search, filtered.length]);
   const cities = [
     ...new Set([
       ...catalogPlaces,
@@ -76,8 +90,10 @@ export function Catalog({
     cities.push(filters.city);
   const selectedCount =
     filters.categories.length + Number(Boolean(filters.city));
-  const update = (patch: Partial<CatalogFilters>) =>
+  const update = (patch: Partial<CatalogFilters>) => {
     onChange({ ...filters, ...patch });
+    trackCatalogFilter(patch);
+  };
   return (
     <section
       id="projects"
@@ -96,7 +112,10 @@ export function Catalog({
         <button
           className={"saved-toggle " + (favoritesOnly ? "selected" : "")}
           aria-pressed={favoritesOnly}
-          onClick={onToggleFavorites}
+          onClick={() => {
+            trackCatalogFilter({ favorites: !favoritesOnly });
+            onToggleFavorites();
+          }}
         >
           <Bookmark size={18} fill={favoritesOnly ? "currentColor" : "none"} />
           {t("Избранное")}
@@ -189,7 +208,13 @@ export function Catalog({
                   : t("Сначала показаны недавно добавленные проекты")}
               </p>
             </fieldset>
-            <button className="button outline catalog-reset" onClick={onReset}>
+            <button
+              className="button outline catalog-reset"
+              onClick={() => {
+                trackCatalogFilter({ reset: true });
+                onReset();
+              }}
+            >
               {t("Сбросить фильтры")}
             </button>
             <small className="catalog-auto-hint">

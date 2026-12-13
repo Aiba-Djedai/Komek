@@ -29,7 +29,12 @@ export async function firebaseRequest(path, method, body = {}) {
 }
 `;
 
-async function setup(page: Page, blocked = false, measurement = true) {
+async function setup(
+  page: Page,
+  blocked = false,
+  measurement = true,
+  fixture = backend,
+) {
   await page.route("**/__/firebase/init.json", (route) =>
     route.fulfill({
       json: {
@@ -39,7 +44,7 @@ async function setup(page: Page, blocked = false, measurement = true) {
     }),
   );
   await page.route(/\/assets\/firebase-[^/]+\.js$/, (route) =>
-    route.fulfill({ contentType: "text/javascript", body: backend }),
+    route.fulfill({ contentType: "text/javascript", body: fixture }),
   );
   await page.route("https://firebase.googleapis.com/**", (route) =>
     blocked ? route.abort() : route.fulfill({ json: config }),
@@ -123,8 +128,9 @@ test("production Analytics logs only successful actions and no form values", asy
   await expect
     .poll(
       async () =>
-        (await commands(page)).filter((entry: any[]) => entry[0] === "config")
-          .length,
+        (await commands(page)).filter(
+          (entry: any[]) => entry[0] === "config" && !entry[2]?.user_properties,
+        ).length,
     )
     .toBe(1);
   const consent = (await commands(page)).find(
@@ -198,6 +204,7 @@ test("production Analytics logs only successful actions and no form values", asy
       "sign_up",
       "project_create",
       "sign_up",
+      "project_view",
       "application_submit",
       "participation_confirm",
     ]);
@@ -209,9 +216,173 @@ test("production Analytics logs only successful actions and no form values", asy
   );
   expect(
     events.every((entry: any[]) =>
-      Object.keys(entry[2]).every((key) => ["method", "send_to"].includes(key)),
+      Object.keys(entry[2]).every((key) =>
+        ["method", "send_to", "account_role", "project_category"].includes(key),
+      ),
     ),
   ).toBe(true);
+  expect(
+    events.find((entry: any[]) => entry[1] === "project_create")[2],
+  ).toMatchObject({ project_category: "eco", account_role: "organization" });
+  expect(
+    events.find((entry: any[]) => entry[1] === "application_submit")[2],
+  ).toMatchObject({ project_category: "eco", account_role: "volunteer" });
+  expect(
+    events.find((entry: any[]) => entry[1] === "participation_confirm")[2],
+  ).toMatchObject({ project_category: "eco", account_role: "volunteer" });
+  const roleUpdates = (await commands(page)).filter(
+    (entry: any[]) => entry[0] === "config" && entry[2]?.user_properties,
+  );
+  expect(
+    roleUpdates.some(
+      (entry: any[]) => entry[2].user_properties.account_role === "guest",
+    ),
+  ).toBe(true);
+  expect(roleUpdates.at(-1)[2].user_properties.account_role).toBe("volunteer");
+});
+
+function sampleProject() {
+  return {
+    id: "event1",
+    organization_id: "organization",
+    organization: "Secret Organization",
+    title: "Secret project title",
+    description: "Secret description for isolated analytics tests.",
+    category: "eco",
+    city: "Алматы",
+    location: "Алматы, secret address",
+    image: "/images/planting.png",
+    starts_at: new Date(Date.now() + 5 * 86400000).toISOString(),
+    deadline: new Date(Date.now() + 3 * 86400000).toISOString(),
+    hours: 3,
+    capacity: 15,
+    occupied: 0,
+    application_count: 0,
+    closed: 0,
+  };
+}
+
+test("search, filters, favorites and project category never expose text or identifiers", async ({
+  page,
+}) => {
+  await setup(
+    page,
+    false,
+    true,
+    backend.replace(
+      "events = []",
+      "events = " + JSON.stringify([sampleProject()]),
+    ),
+  );
+  await page.goto("/");
+  await expect(page.locator(".event-card")).toHaveCount(1);
+  await page
+    .getByRole("textbox", { name: "Поиск проектов" })
+    .fill("secret@example.test");
+  await expect.poll(() => eventNames(page)).toContain("catalog_search");
+  await page
+    .getByRole("button", { name: "Очистить поиск", exact: true })
+    .click();
+  await page
+    .locator(".catalog-directions")
+    .getByLabel("Экология", { exact: true })
+    .check();
+  await page.getByRole("button", { name: "В избранное", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Убрать из избранного", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Подробнее", exact: true }).click();
+  await expect.poll(() => eventNames(page)).toContain("project_view");
+  await page.goBack();
+  await page.locator(".saved-toggle").click();
+  await page
+    .getByRole("button", { name: "Сбросить фильтры", exact: true })
+    .click();
+  await expect
+    .poll(
+      async () =>
+        (await eventNames(page)).filter(
+          (name: string) => name === "catalog_filter",
+        ).length,
+    )
+    .toBe(3);
+  const events = (await commands(page)).filter(
+    (entry: any[]) => entry[0] === "event" && entry[1] !== "page_view",
+  );
+  const search = events.find(
+    (entry: any[]) => entry[1] === "catalog_search",
+  )[2];
+  expect(search).toMatchObject({
+    query_length: 19,
+    results_count: 0,
+    account_role: "guest",
+  });
+  expect(
+    events
+      .filter((entry: any[]) =>
+        ["favorite_add", "favorite_remove", "project_view"].includes(entry[1]),
+      )
+      .every((entry: any[]) => entry[2].project_category === "eco"),
+  ).toBe(true);
+  expect(JSON.stringify(events)).not.toMatch(
+    /Secret|secret@|event1|secret address/,
+  );
+});
+
+test("organizer decisions include the category only after successful updates", async ({
+  page,
+}) => {
+  const project = sampleProject();
+  const applications = ["application1", "application2"].map((id) => ({
+    ...project,
+    id,
+    event_id: project.id,
+    user_id: "private-volunteer-id",
+    full_name: "Secret Name",
+    university: "Private University",
+    contact: "private@example.test",
+    motivation: "Secret motivation",
+    status: "pending",
+    created_at: new Date().toISOString(),
+  }));
+  const fixture = backend
+    .replace("events = []", "events = " + JSON.stringify([project]))
+    .replace(
+      "applications = []",
+      "applications = " + JSON.stringify(applications),
+    )
+    .replace(
+      " if (path === '/dashboard')",
+      " if(method === 'PATCH' && path.endsWith('/decision')) {applications.find(a=>path.includes(a.id)).status=body.status;return {ok:true};}\n if (path === '/dashboard')",
+    );
+  await setup(page, false, true, fixture);
+  await page.goto("/");
+  await signup(page, "organization");
+  await page.getByRole("button", { name: "Мой кабинет", exact: true }).click();
+  await page.getByRole("button", { name: /Заявки участников/ }).click();
+  await page
+    .getByRole("button", { name: "Принять", exact: true })
+    .first()
+    .click();
+  await expect.poll(() => eventNames(page)).toContain("application_accept");
+  await page.getByRole("button", { name: "Отказать", exact: true }).click();
+  await expect.poll(() => eventNames(page)).toContain("application_decline");
+  const decisions = (await commands(page)).filter(
+    (entry: any[]) =>
+      entry[0] === "event" &&
+      ["application_accept", "application_decline"].includes(entry[1]),
+  );
+  expect(decisions).toHaveLength(2);
+  expect(
+    decisions.every(
+      (entry: any[]) =>
+        entry[2].account_role === "organization" &&
+        entry[2].project_category === "eco",
+    ),
+  ).toBe(true);
+  expect(JSON.stringify(decisions)).not.toMatch(
+    /Secret|private|application1|application2|event1/,
+  );
 });
 
 test("page views follow SPA navigation and back without exposing URL parameters", async ({
@@ -222,7 +393,9 @@ test("page views follow SPA navigation and back without exposing URL parameters"
     "/events/private-project-id?email=private@example.test#secret",
   );
   const configs = async () =>
-    (await commands(page)).filter((entry: any[]) => entry[0] === "config");
+    (await commands(page)).filter(
+      (entry: any[]) => entry[0] === "config" && !entry[2]?.user_properties,
+    );
   const views = async () =>
     (await commands(page)).filter(
       (entry: any[]) => entry[0] === "event" && entry[1] === "page_view",

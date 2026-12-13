@@ -1,5 +1,12 @@
 import { getLanguage, notificationText, t, useLanguage } from "./lib/i18n";
-import { trackPageView, trackSuccessfulRequest } from "./lib/analytics";
+import {
+  trackPageView,
+  trackSuccessfulRequest,
+  setAnalyticsRole,
+  trackFavorite,
+  trackProjectView,
+} from "./lib/analytics";
+import type { AnalyticsContext } from "../shared/analytics.ts";
 import { ProjectPhoto } from "./components/ProjectPhoto";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import React, { useEffect, useId, useRef, useState } from "react";
@@ -71,11 +78,12 @@ async function api<T = Record<string, unknown>>(
   path: string,
   method = "GET",
   body?: unknown,
+  analyticsContext?: AnalyticsContext,
 ): Promise<T> {
   if (usesFirebase) {
     const { firebaseRequest } = await import("./lib/firebase");
     const result = await firebaseRequest(path, method, body);
-    trackSuccessfulRequest(path, method);
+    trackSuccessfulRequest(path, method, body, result, analyticsContext);
     return result as T;
   }
   let r: Response;
@@ -124,6 +132,9 @@ function App() {
   const [applications, setApplications] = useState<Application[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    if (!loading) setAnalyticsRole(user?.role);
+  }, [user?.role, loading]);
   const [loadError, setLoadError] = useState("");
   const [privateLoading, setPrivateLoading] = useState(true);
   const [auth, setAuth] = useState<"login" | "register" | null>(null);
@@ -225,6 +236,10 @@ function App() {
       : [...saved, id];
     setSaved(next);
     localStorage.setItem("komek-saved", JSON.stringify(next));
+    trackFavorite(
+      next.includes(id),
+      events.find((event) => event.id === id)?.category,
+    );
   };
   const afterAuth = (u: User) => {
     setUser(u);
@@ -242,7 +257,16 @@ function App() {
     method = "POST",
   ) => {
     try {
-      await api(path, method, body);
+      const [, section, id] = path.split("/");
+      const eventId =
+        section === "applications"
+          ? applications.find((application) => String(application.id) === id)
+              ?.event_id
+          : id;
+      await api(path, method, body, {
+        category: events.find((event) => String(event.id) === String(eventId))
+          ?.category,
+      });
       await Promise.all([reload(), loadPrivate()]);
       notify(message);
     } catch (e) {
@@ -303,6 +327,10 @@ function App() {
   const currentEvent = route.startsWith("/events/")
     ? events.find((e) => String(e.id) === route.split("/")[2])
     : null;
+  useEffect(() => {
+    if (!loading && currentEvent && !currentEvent.deleting)
+      trackProjectView(currentEvent.category);
+  }, [route, currentEvent?.id, loading]);
   const ownApplication = (e: Event) =>
     applications.find((a) => a.event_id === e.id && a.user_id === user?.id);
   return (
@@ -1761,6 +1789,7 @@ function App() {
                 `/events/${applyEvent.id}/applications`,
                 "POST",
                 values,
+                { category: applyEvent.category },
               );
               await loadPrivate();
               setApplyEvent(null);

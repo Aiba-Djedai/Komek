@@ -1,5 +1,14 @@
 import { firebaseApp } from "./firebase-app";
-import { analyticsAction, analyticsPage } from "../../shared/analytics.ts";
+import {
+  analyticsAction,
+  analyticsPage,
+  analyticsRole,
+  categoryParameters,
+  catalogFilterEvent,
+  searchEvent,
+  type AnalyticsContext,
+  type AnalyticsEvent,
+} from "../../shared/analytics.ts";
 
 async function initialize() {
   // Local development and emulator tests must never reach the live property.
@@ -25,7 +34,11 @@ async function initialize() {
       allow_enhanced_conversions: false,
     },
   });
-  return { analytics, logEvent: sdk.logEvent };
+  return {
+    analytics,
+    logEvent: sdk.logEvent,
+    setUserProperties: sdk.setUserProperties,
+  };
 }
 
 let connection: ReturnType<typeof initialize> | undefined;
@@ -59,14 +72,65 @@ export function trackPageView(pathname: string) {
     .catch(() => {});
 }
 
-export function trackSuccessfulRequest(path: string, method: string) {
-  const event = analyticsAction(path, method);
-  if (!event) return;
-  // Telemetry is best effort. Never await it in registration, login or forms.
+let currentRole: ReturnType<typeof analyticsRole> = "guest";
+let roleInitialized = false;
+export function setAnalyticsRole(value: unknown) {
+  const role = analyticsRole(value);
+  if (roleInitialized && currentRole === role) return;
+  currentRole = role;
+  roleInitialized = true;
   void startAnalytics()
     .then((service) => {
       if (service)
-        service.logEvent(service.analytics, event.name, event.params);
+        service.setUserProperties(service.analytics, { account_role: role });
     })
     .catch(() => {});
+}
+
+function send(event: AnalyticsEvent) {
+  const params = { ...event.params, account_role: currentRole };
+  void startAnalytics()
+    .then((service) => {
+      if (service) service.logEvent(service.analytics, event.name, params);
+    })
+    .catch(() => {});
+}
+
+export function trackSuccessfulRequest(
+  path: string,
+  method: string,
+  body?: unknown,
+  result?: unknown,
+  context?: AnalyticsContext,
+) {
+  if (["/auth/me", "/auth/register", "/auth/login"].includes(path)) {
+    const user = (result as { user?: { role?: unknown } | null })?.user;
+    setAnalyticsRole(user?.role);
+  }
+  if (
+    (path === "/auth/logout" && method === "POST") ||
+    (path === "/profile" && method === "DELETE")
+  )
+    setAnalyticsRole(null);
+  const event = analyticsAction(path, method, body, context);
+  if (!event) return;
+  // Telemetry is best effort. Never await it in registration, login or forms.
+  send(event);
+}
+
+export function trackFavorite(adding: boolean, category: unknown) {
+  send({
+    name: adding ? "favorite_add" : "favorite_remove",
+    params: categoryParameters(category),
+  });
+}
+export function trackProjectView(category: unknown) {
+  send({ name: "project_view", params: categoryParameters(category) });
+}
+export function trackCatalogFilter(patch: Record<string, unknown>) {
+  const event = catalogFilterEvent(patch);
+  if (event) send(event);
+}
+export function trackCatalogSearch(query: string, results: number) {
+  send(searchEvent(query, results));
 }
