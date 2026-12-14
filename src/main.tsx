@@ -905,8 +905,30 @@ function App() {
                     {eventText(currentEvent).description}
                   </p>
                   <h2>{t("Что нужно знать")}</h2>
-                  <p>
-                    {currentEvent.requirements ||
+                  {currentEvent.language &&
+                    eventText(currentEvent).requirements &&
+                    eventText(currentEvent).language === language &&
+                    eventText(currentEvent).requirementsLanguage !==
+                      language && (
+                      <p className="project-text-fallback">
+                        {t(
+                          "Организатор пока не добавил перевод. Язык текста: {0}.",
+                          [
+                            languageNames[
+                              eventText(currentEvent).requirementsLanguage
+                            ],
+                          ],
+                        )}
+                      </p>
+                    )}
+                  <p
+                    lang={
+                      eventText(currentEvent).requirements
+                        ? eventText(currentEvent).requirementsLanguage
+                        : language
+                    }
+                  >
+                    {eventText(currentEvent).requirements ||
                       t(
                         "Специальная подготовка не требуется. Возьмите с собой хорошее настроение! Все детали уточнит организатор.",
                       )}
@@ -2826,16 +2848,6 @@ function EventForm({
         />
       </div>
       <ProjectPhoto value={image} onChange={setImage} onBusy={setPreparingPhoto} />
-      <label className="field">
-        {t("Требования и что взять с собой")}
-        <textarea
-          name="requirements"
-          rows={2}
-          defaultValue={event?.requirements}
-          maxLength={2000}
-          placeholder={t("Возраст, навыки, одежда и другие важные детали")}
-        />
-      </label>
       <div className="inline-info">
         <CircleCheck size={18} />
         <span>

@@ -95,8 +95,9 @@ service cloud.firestore {
       }
 
       function validText(text) {
-        return text.keys().hasOnly(['title', 'description'])
-          && bounded(text.title, 4, 150) && bounded(text.description, 20, 10000);
+        return text.keys().hasOnly(['title', 'description', 'requirements'])
+          && bounded(text.title, 4, 150) && bounded(text.description, 20, 10000)
+          && bounded(text.get('requirements', ''), 0, 2000);
       }
 
       // Both fields are absent from projects created before translations.

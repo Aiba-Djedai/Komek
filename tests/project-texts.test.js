@@ -19,23 +19,30 @@ import { defaultCatalogFilters, filterCatalog } from "../src/lib/catalog.ts";
 const ru = {
   title: "Посадка деревьев",
   description: "Сажаем деревья вместе с соседями.",
+  requirements: "Возьмите перчатки.",
 };
 const kk = {
   title: "Ағаш отырғызу",
   description: "Көршілермен бірге ағаш отырғызамыз.",
+  requirements: "Қолғап алыңыз.",
 };
 const en = {
   title: "Tree planting",
   description: "Planting trees together with neighbours.",
+  requirements: "Bring gloves.",
 };
 
 test("one language is enough and missing translations fall back to the original", () => {
   const project = packProjectTexts(
-    { kk, ru: { title: " ", description: "" } },
+    { kk, ru: { title: " ", description: "", requirements: "" } },
     "ru",
   );
   assert.deepEqual(project, { ...kk, language: "kk", translations: {} });
-  assert.deepEqual(projectTextIn(project, "en"), { ...kk, language: "kk" });
+  assert.deepEqual(projectTextIn(project, "en"), {
+    ...kk,
+    language: "kk",
+    requirementsLanguage: "kk",
+  });
   assert.throws(() => packProjectTexts({}, "ru"));
 });
 
@@ -44,9 +51,35 @@ test("every language round-trips and the original stays stable", () => {
   assert.equal(project.language, "kk");
   assert.deepEqual(projectTexts(project), { ru, kk, en });
   for (const [language, text] of Object.entries({ ru, kk, en }))
-    assert.deepEqual(projectTextIn(project, language), { ...text, language });
+    assert.deepEqual(projectTextIn(project, language), {
+      ...text,
+      language,
+      requirementsLanguage: language,
+    });
   // Clearing the original promotes another filled language.
   assert.equal(packProjectTexts({ en }, "kk").language, "en");
+});
+
+test("untranslated requirements fall back to the original on their own", () => {
+  const project = packProjectTexts(
+    { ru, en: { ...en, requirements: "" } },
+    "ru",
+  );
+  assert.deepEqual(projectTextIn(project, "en"), {
+    ...en,
+    requirements: ru.requirements,
+    language: "en",
+    requirementsLanguage: "ru",
+  });
+});
+
+test("translations saved without requirements stay editable", () => {
+  const { requirements, ...older } = en;
+  const project = { ...ru, language: "ru", translations: { en: older } };
+  const texts = projectTexts(project);
+  assert.equal(texts.en.requirements, "");
+  assert.equal(projectTextIn(project, "en").requirements, ru.requirements);
+  assert.equal(packProjectTexts(texts, "ru").translations.en.title, en.title);
 });
 
 test("projects without a recorded language are recognised by their letters", () => {
@@ -65,10 +98,20 @@ test("invalid translations are rejected and omitted fields are preserved", () =>
     { ...ru, language: "ru", translations: [] },
     { ...ru, language: "ru", translations: { en: { ...en, title: "No" } } },
     { ...ru, language: "ru", translations: { en: { title: en.title } } },
+    {
+      ...ru,
+      language: "ru",
+      translations: { en: { ...en, requirements: "x".repeat(2001) } },
+    },
   ])
     assert.throws(() => projectTextInput(body), JSON.stringify(body));
   const previous = { language: "ru", translations: { en } };
-  assert.deepEqual(projectTextInput(ru, previous), { ...ru, ...previous });
+  const { title, description } = ru;
+  assert.deepEqual(projectTextInput(ru, previous), {
+    title,
+    description,
+    ...previous,
+  });
 });
 
 test("notifications can show the translated project title", () => {

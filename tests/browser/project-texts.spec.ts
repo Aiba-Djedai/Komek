@@ -44,6 +44,7 @@ test("organizer writes a project in several languages and visitors read their ow
   const tab = (name: string) => dialog.getByRole("tab", { name });
   const title = dialog.getByLabel("Название проекта", { exact: true });
   const description = dialog.getByLabel("Описание", { exact: true });
+  const requirements = dialog.getByLabel(/^Требования и что взять/);
   const submit = dialog.getByRole("button", { name: /Опубликовать|Сохранить/ });
 
   await submit.click();
@@ -54,6 +55,7 @@ test("organizer writes a project in several languages and visitors read their ow
 
   await title.fill(texts.ru[0]);
   await description.fill(texts.ru[1]);
+  await requirements.fill("Возьмите перчатки.");
   await expect(tab("Русский")).toHaveAccessibleName("Русский: заполнено");
   await dialog.getByLabel("Место проведения").fill("Алматы, набережная");
   await dialog.getByLabel("Дата и время начала").fill(future(5));
@@ -71,6 +73,7 @@ test("organizer writes a project in several languages and visitors read their ow
   await expect(tab("Қазақша")).toHaveAttribute("aria-selected", "true");
   await expect(description).toBeFocused();
   await description.fill(texts.kk[1]);
+  await requirements.fill("Қолғап алыңыз.");
   await submit.click();
   await expect(dialog).toBeHidden();
 
@@ -81,6 +84,7 @@ test("organizer writes a project in several languages and visitors read their ow
   await card.click();
   await expect(page.locator(".detail-title h1")).toHaveText(texts.kk[0]);
   await expect(page.locator(".detail-prose")).toContainText(texts.kk[1]);
+  await expect(page.locator(".detail-prose")).toContainText("Қолғап алыңыз.");
   await expect(page.locator(".project-text-fallback")).toHaveCount(0);
   await choose(page, "en");
   await expect(page.locator(".detail-title h1")).toHaveText(texts.ru[0]);
@@ -98,8 +102,15 @@ test("organizer writes a project in several languages and visitors read their ow
   await description.fill(texts.en[1]);
   await submit.click();
   await expect(dialog).toBeHidden();
-  for (const code of ["en", "kk", "ru"] as const) {
+  for (const code of ["ru", "kk", "en"] as const) {
     await choose(page, code);
     await expect(card).toHaveText(texts[code][0]);
   }
+  // Requirements were left untranslated in English: the original is shown.
+  await card.click();
+  await expect(page.locator(".detail-prose")).toContainText(texts.en[1]);
+  await expect(page.locator(".detail-prose")).toContainText(
+    "Возьмите перчатки.",
+  );
+  await expect(page.locator(".project-text-fallback")).toHaveCount(1);
 });

@@ -11,10 +11,10 @@ import {
   languages,
   type Language,
 } from "../../shared/translate.ts";
-import { t } from "../lib/i18n";
+import { getLanguage, t } from "../lib/i18n";
 import "./ProjectTextFields.css";
 
-const blank: ProjectText = { title: "", description: "" };
+const blank: ProjectText = { title: "", description: "", requirements: "" };
 const statusIcons = {
   complete: CircleCheck,
   partial: CircleAlert,
@@ -133,6 +133,14 @@ export function ProjectTextFields({
             <div lang={source}>
               <strong>{texts[source]!.title}</strong>
               <p>{texts[source]!.description}</p>
+              {texts[source]!.requirements.trim() && (
+                <>
+                  <strong lang={getLanguage()}>
+                    {t("Требования и что взять с собой")}
+                  </strong>
+                  <p>{texts[source]!.requirements}</p>
+                </>
+              )}
             </div>
           </details>
         )}
@@ -161,17 +169,37 @@ export function ProjectTextFields({
             )}
           />
         </label>
+        <label className="field">
+          {t("Требования и что взять с собой")}{" "}
+          <span className="optional">{t("Необязательно")}</span>
+          <textarea
+            lang={active}
+            value={text.requirements}
+            onChange={(event) => set({ requirements: event.target.value })}
+            rows={2}
+            maxLength={2000}
+            placeholder={t("Возраст, навыки, одежда и другие важные детали")}
+          />
+        </label>
         {status(active) === "partial" && hasOtherText ? (
           <p className="project-text-note warning">
             {t(
-              "Заполните оба поля или очистите их, чтобы не добавлять этот язык.",
+              "Заполните название и описание или очистите все поля, чтобы не добавлять этот язык.",
             )}
           </p>
+        ) : status(active) === "empty" && source ? (
+          <p className="project-text-note">
+            {t("Без перевода посетители увидят текст на языке: {0}.", [
+              languageNames[source],
+            ])}
+          </p>
         ) : (
-          status(active) === "empty" &&
-          source && (
+          source &&
+          source !== active &&
+          texts[source]!.requirements.trim() &&
+          !text.requirements.trim() && (
             <p className="project-text-note">
-              {t("Без перевода посетители увидят текст на языке: {0}.", [
+              {t("Требования без перевода будут показаны на языке: {0}.", [
                 languageNames[source],
               ])}
             </p>
