@@ -1,13 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown, Globe } from "lucide-react";
 import { getLanguage, setLanguage, t, useLanguage } from "../lib/i18n";
-import type { Language } from "../../shared/translate.ts";
+import { languageNames, languages } from "../../shared/translate.ts";
 
-const choices: { code: Language; label: string }[] = [
-  { code: "ru", label: "Русский" },
-  { code: "kk", label: "Қазақша" },
-  { code: "en", label: "English" },
-];
+const choices = languages.map((code) => ({ code, label: languageNames[code] }));
 export function LanguageSwitcher() {
   const menuId = useId();
   const language = useLanguage();

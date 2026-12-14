@@ -156,6 +156,8 @@ for (const {
     ...counters.get(id),
     organization_id: uidFor(organization_id),
     city: event.city ?? inferCity(event.location),
+    language: event.language ?? "",
+    translations: JSON.parse(event.translations ?? "{}"),
     starts_at: timestamp(starts_at),
     deadline: timestamp(deadline),
     created_at: timestamp(created_at),

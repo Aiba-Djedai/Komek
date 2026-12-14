@@ -1,9 +1,10 @@
 // Russian source messages map to Kazakh and English. User content is never translated here.
 export const messages: Record<string, readonly [string, string]> = {
-  "Для статистики посещений и действий используется Google Analytics. Сервис может сохранять идентификатор браузера в cookie. Имена, email, контакты и тексты заявок не передаются в события аналитики.": [
-    "Кірулер мен әрекеттер статистикасы үшін Google Analytics қолданылады. Сервис браузер идентификаторын cookie файлында сақтауы мүмкін. Аты-жөндер, email, байланыс деректері және өтінім мәтіндері аналитика оқиғаларына жіберілмейді.",
-    "Google Analytics is used for visit and activity statistics. It may store a browser identifier in cookies. Names, emails, contact details and application text are not sent in analytics events.",
-  ],
+  "Для статистики посещений и действий используется Google Analytics. Сервис может сохранять идентификатор браузера в cookie. Имена, email, контакты и тексты заявок не передаются в события аналитики.":
+    [
+      "Кірулер мен әрекеттер статистикасы үшін Google Analytics қолданылады. Сервис браузер идентификаторын cookie файлында сақтауы мүмкін. Аты-жөндер, email, байланыс деректері және өтінім мәтіндері аналитика оқиғаларына жіберілмейді.",
+      "Google Analytics is used for visit and activity statistics. It may store a browser identifier in cookies. Names, emails, contact details and application text are not sent in analytics events.",
+    ],
   "Удалить проект": ["Жобаны жою", "Delete project"],
   "Вы точно хотите удалить свой проект": [
     "Жобаңызды жойғыңыз келетініне сенімдісіз бе?",
@@ -816,6 +817,39 @@ export const messages: Record<string, readonly [string, string]> = {
     "What good cause will we work on?",
   ],
   Описание: ["Сипаттама", "Description"],
+  "Язык текста": ["Мәтін тілі", "Text language"],
+  "Добавьте текст на тех языках, на которых читают ваши волонтёры. Достаточно одного, остальные — по желанию.":
+    [
+      "Мәтінді еріктілеріңіз оқитын тілдерде қосыңыз. Бір тіл жеткілікті, қалғандары — қалауыңызша.",
+      "Add the text in the languages your volunteers read. One is enough; the others are optional.",
+    ],
+  заполнено: ["толтырылған", "complete"],
+  "заполнено не полностью": ["толық толтырылмаған", "incomplete"],
+  "не заполнено": ["толтырылмаған", "empty"],
+  "Оригинал для перевода: {0}": [
+    "Аударуға арналған түпнұсқа: {0}",
+    "Original to translate from: {0}",
+  ],
+  "Заполните оба поля или очистите их, чтобы не добавлять этот язык.": [
+    "Екі өрісті де толтырыңыз немесе бұл тілді қоспау үшін оларды тазалаңыз.",
+    "Fill in both fields, or clear them to leave this language out.",
+  ],
+  "Без перевода посетители увидят текст на языке: {0}.": [
+    "Аударма болмаса, келушілер мәтінді мына тілде көреді: {0}.",
+    "Without a translation, visitors will see the text in: {0}.",
+  ],
+  "Заполните название и описание хотя бы на одном языке.": [
+    "Атауы мен сипаттамасын кемінде бір тілде толтырыңыз.",
+    "Fill in the title and description in at least one language.",
+  ],
+  "Проверьте переводы названия и описания.": [
+    "Атауы мен сипаттамасының аудармаларын тексеріңіз.",
+    "Check the title and description translations.",
+  ],
+  "Организатор пока не добавил перевод. Язык текста: {0}.": [
+    "Ұйымдастырушы аударманы әлі қоспаған. Мәтін тілі: {0}.",
+    "The organizer has not added a translation yet. Text language: {0}.",
+  ],
   "Расскажите о цели проекта, задачах волонтёров и о том, что их ждёт": [
     "Жобаның мақсаты, еріктілердің міндеттері және оларды не күтетіні туралы айтыңыз",
     "Describe the project’s purpose, volunteer tasks and what participants can expect",

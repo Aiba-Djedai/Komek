@@ -1,3 +1,5 @@
+import type { ProjectTexts } from "../shared/projectTexts.ts";
+
 export type RecordId = number | string;
 
 export type User = {
@@ -17,6 +19,8 @@ export type Event = {
   organization: string;
   title: string;
   description: string;
+  language?: string;
+  translations?: ProjectTexts;
   category: string;
   city: string;
   location: string;

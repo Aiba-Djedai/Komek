@@ -1,5 +1,6 @@
 import express from "express";
 import { isProjectImage } from "../shared/images.ts";
+import { projectTextInput } from "../shared/projectTexts.ts";
 import { receptionOpeningError } from "../shared/reception.ts";
 import { randomBytes, createHash } from "node:crypto";
 import { hashPassword, verifyPassword } from "./db.js";
@@ -234,10 +235,14 @@ export function createApp(db) {
     });
   });
   const selectEvent = `SELECT e.*,u.name organization, (SELECT count(*) FROM applications a WHERE a.event_id=e.id AND a.status IN ('accepted','confirmed')) occupied, (SELECT count(*) FROM applications a WHERE a.event_id=e.id) application_count FROM events e JOIN users u ON u.id=e.organization_id`;
+  const readEvent = (event) => ({
+    ...event,
+    translations: JSON.parse(event.translations),
+  });
   const eventById = (id) => {
     const e = db.prepare(selectEvent + " WHERE e.id=?").get(id);
     if (!e) throw fail(404, "Событие не найдено.");
-    return e;
+    return readEvent(e);
   };
   const owned = (id, user) => {
     const e = eventById(id);
@@ -247,7 +252,10 @@ export function createApp(db) {
   };
   app.get("/api/events", (req, res) =>
     res.json({
-      events: db.prepare(selectEvent + " ORDER BY e.starts_at ASC").all(),
+      events: db
+        .prepare(selectEvent + " ORDER BY e.starts_at ASC")
+        .all()
+        .map(readEvent),
     }),
   );
   app.get("/api/events/:id", (req, res) =>
@@ -266,21 +274,17 @@ export function createApp(db) {
       "image",
       "requirements",
       "city",
+      "language",
+      "translations",
     ];
     const v = {};
     for (const f of fields) v[f] = body[f];
-    if (
-      typeof v.title !== "string" ||
-      v.title.trim().length < 4 ||
-      v.title.length > 150
-    )
-      throw fail(400, "Название: от 4 до 150 символов.");
-    if (
-      typeof v.description !== "string" ||
-      v.description.length < 20 ||
-      v.description.length > 10000
-    )
-      throw fail(400, "Описание: от 20 до 10 000 символов.");
+    try {
+      Object.assign(v, projectTextInput(body, existing));
+    } catch (error) {
+      throw fail(400, error.message);
+    }
+    v.translations = JSON.stringify(v.translations);
     if (!categories.includes(v.category))
       throw fail(400, "Выберите категорию.");
     if (
@@ -331,7 +335,7 @@ export function createApp(db) {
     const values = eventInput(req.body);
     const result = db
       .prepare(
-        "INSERT INTO events(organization_id,title,description,category,location,starts_at,deadline,hours,capacity,image,requirements,city,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO events(organization_id,title,description,category,location,starts_at,deadline,hours,capacity,image,requirements,city,language,translations,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
       )
       .run(req.user.id, ...values, iso());
     res.status(201).json({ event: eventById(result.lastInsertRowid) });
@@ -378,7 +382,7 @@ export function createApp(db) {
         if (error) throw fail(409, error);
       }
       db.prepare(
-        "UPDATE events SET title=?,description=?,category=?,location=?,starts_at=?,deadline=?,hours=?,capacity=?,image=?,requirements=?,city=?,closed=? WHERE id=?",
+        "UPDATE events SET title=?,description=?,category=?,location=?,starts_at=?,deadline=?,hours=?,capacity=?,image=?,requirements=?,city=?,language=?,translations=?,closed=? WHERE id=?",
       ).run(
         ...values,
         typeof req.body.closed === "boolean"
@@ -487,6 +491,7 @@ export function createApp(db) {
                   " WHERE e.organization_id=? ORDER BY e.starts_at DESC",
               )
               .all(user.id)
+              .map(readEvent)
           : [],
     });
   });
@@ -633,7 +638,7 @@ export function createApp(db) {
     res.json({
       notifications: db
         .prepare(
-          "SELECT * FROM notifications WHERE user_id=? ORDER BY created_at DESC",
+          "SELECT n.*,a.event_id FROM notifications n LEFT JOIN applications a ON a.id=n.application_id WHERE n.user_id=? ORDER BY n.created_at DESC",
         )
         .all(req.user.id)
         .map((notice) => ({

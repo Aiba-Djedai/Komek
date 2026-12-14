@@ -8,6 +8,20 @@ import {
 } from "./lib/analytics";
 import type { AnalyticsContext } from "../shared/analytics.ts";
 import { ProjectPhoto } from "./components/ProjectPhoto";
+import { ProjectTextFields } from "./components/ProjectTextFields";
+import {
+  emptyProjectText,
+  originalLanguage,
+  packProjectTexts,
+  projectTextError,
+  projectTexts,
+  type ProjectTexts,
+} from "../shared/projectTexts.ts";
+import {
+  languageNames,
+  languages,
+  type Language,
+} from "../shared/translate.ts";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -46,6 +60,7 @@ import {
   date,
   time,
   stamp,
+  eventText,
   eventIsOpen as open,
   receptionLabel,
   eventIsPast as past,
@@ -62,6 +77,7 @@ import { categoryDefinitions, suggestedPlaces } from "../shared/catalog.ts";
 
 type Notice = {
   id: RecordId;
+  event_id?: RecordId | null;
   message: string;
   created_at: string;
   read_at: string | null;
@@ -129,7 +145,7 @@ function App() {
   }, [route]);
   const [user, setUser] = useState<User | null>(null);
   const [events, setEvents] = useState<Event[]>([]);
-  const [applications, setApplications] = useState<Application[]>([]);
+  const [storedApplications, setApplications] = useState<Application[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
@@ -260,7 +276,7 @@ function App() {
       const [, section, id] = path.split("/");
       const eventId =
         section === "applications"
-          ? applications.find((application) => String(application.id) === id)
+          ? storedApplications.find((application) => String(application.id) === id)
               ?.event_id
           : id;
       await api(path, method, body, {
@@ -311,6 +327,14 @@ function App() {
     }
     setApplyEvent(e);
   };
+  // Applications and notifications carry the original project title.
+  const translatedTitle = (id?: RecordId | null) =>
+    events.find((e) => String(e.id) === String(id))?.translations?.[language]
+      ?.title;
+  const applications = storedApplications.map((a) => ({
+    ...a,
+    title: translatedTitle(a.event_id) ?? a.title,
+  }));
   const ownedEvents = events.filter((e) => e.organization_id === user?.id);
   const unread = notices.filter((n) => !n.read_at).length;
   // Shake the bell once whenever the number of unread notifications grows.
@@ -472,7 +496,10 @@ function App() {
                             }}
                           >
                             <span>
-                              {notificationText(n.source_message || n.message)}
+                              {notificationText(
+                                n.source_message || n.message,
+                                translatedTitle(n.event_id),
+                              )}
                             </span>
                             <small>{stamp(n.created_at)}</small>
                           </button>
@@ -825,7 +852,10 @@ function App() {
             <div className="detail-grid">
               <article>
                 <div className="detail-image">
-                  <img src={currentEvent.image} alt={currentEvent.title} />
+                  <img
+                    src={currentEvent.image}
+                    alt={eventText(currentEvent).title}
+                  />
                   <span className={"category-pill " + currentEvent.category}>
                     {
                       getCategories().find(
@@ -856,11 +886,24 @@ function App() {
                     {currentEvent.organization}
                     <ShieldCheck size={15} />
                   </span>
-                  <h1>{currentEvent.title}</h1>
+                  <h1 lang={eventText(currentEvent).language}>
+                    {eventText(currentEvent).title}
+                  </h1>
                 </div>
                 <div className="detail-prose">
                   <h2>{t("О проекте")}</h2>
-                  <p>{currentEvent.description}</p>
+                  {currentEvent.language &&
+                    eventText(currentEvent).language !== language && (
+                      <p className="project-text-fallback">
+                        {t(
+                          "Организатор пока не добавил перевод. Язык текста: {0}.",
+                          [languageNames[eventText(currentEvent).language]],
+                        )}
+                      </p>
+                    )}
+                  <p lang={eventText(currentEvent).language}>
+                    {eventText(currentEvent).description}
+                  </p>
                   <h2>{t("Что нужно знать")}</h2>
                   <p>
                     {currentEvent.requirements ||
@@ -1197,7 +1240,7 @@ function App() {
                               <button
                                 onClick={() => navigate("/events/" + e.id)}
                               >
-                                <h3>{e.title}</h3>
+                                <h3>{eventText(e).title}</h3>
                               </button>
                               <p>
                                 {stamp(e.starts_at)} · {e.application_count}{" "}
@@ -1284,7 +1327,7 @@ function App() {
                             <option value="all">{t("Все события")}</option>
                             {ownedEvents.map((e) => (
                               <option key={e.id} value={e.id}>
-                                {e.title}
+                                {eventText(e).title}
                               </option>
                             ))}
                           </select>
@@ -1779,7 +1822,7 @@ function App() {
       {applyEvent && user && (
         <Modal
           title={t("Твоё доброе дело начинается здесь")}
-          subtitle={applyEvent.title}
+          subtitle={eventText(applyEvent).title}
           onClose={() => setApplyEvent(null)}
         >
           <ApplyForm
@@ -2203,9 +2246,11 @@ function Form({
   children,
   onSubmit,
   button,
+  validate,
   disabled = false,
 }: {
   disabled?: boolean;
+  validate?: () => string | null;
   children: React.ReactNode;
   onSubmit: (v: Record<string, FormDataEntryValue | boolean>) => Promise<void>;
   button: string;
@@ -2219,6 +2264,11 @@ function Form({
       onSubmit={async (e) => {
         e.preventDefault();
         if (busy || disabled) return;
+        const problem = validate?.();
+        if (problem) {
+          setError(problem);
+          return;
+        }
         const invalid = Array.from(
           e.currentTarget.querySelectorAll<
             HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
@@ -2621,12 +2671,47 @@ function EventForm({
   const categoryInputId = useId();
   const [image, setImage] = useState(event?.image || "");
   const [preparingPhoto, setPreparingPhoto] = useState(false);
+  const [texts, setTexts] = useState<ProjectTexts>(() =>
+    event ? projectTexts(event) : {},
+  );
+  // A new project is first written in the organizer's current language.
+  const [original] = useState<Language>(() =>
+    event ? originalLanguage(event) : getLanguage(),
+  );
+  // Start on the language being read if it has text. Switching the site
+  // language later keeps the open tab.
+  const [textLanguage, setTextLanguage] = useState<Language>(() =>
+    texts[getLanguage()] ? getLanguage() : original,
+  );
+  const titleInput = useRef<HTMLInputElement>(null);
+  const descriptionInput = useRef<HTMLTextAreaElement>(null);
+  const validateTexts = () => {
+    const filled = languages.filter((code) => !emptyProjectText(texts[code]));
+    if (!filled.length) {
+      titleInput.current?.focus();
+      return "Заполните название и описание хотя бы на одном языке.";
+    }
+    // Check the open tab first so the organizer is not moved without need.
+    for (const code of [textLanguage, ...filled]) {
+      const error = filled.includes(code) && projectTextError(texts[code]!);
+      if (!error) continue;
+      setTextLanguage(code);
+      (error.field === "title"
+        ? titleInput
+        : descriptionInput
+      ).current?.focus();
+      return error.message;
+    }
+    return null;
+  };
   return (
     <Form
       disabled={preparingPhoto}
+      validate={validateTexts}
       onSubmit={(v) =>
         onSubmit({
           ...v,
+          ...packProjectTexts(texts, original),
           image: image || "/images/planting.png",
           starts_at: new Date(String(v.starts_at)).toISOString(),
           deadline: new Date(String(v.deadline)).toISOString(),
@@ -2643,29 +2728,15 @@ function EventForm({
           )}
         </p>
       )}
-      <Field
-        label={t("Название проекта")}
-        name="title"
-        defaultValue={event?.title}
-        required
-        minLength={4}
-        maxLength={150}
-        placeholder={t("Какое доброе дело будем делать?")}
+      <ProjectTextFields
+        texts={texts}
+        original={original}
+        active={textLanguage}
+        onActive={setTextLanguage}
+        onChange={setTexts}
+        titleRef={titleInput}
+        descriptionRef={descriptionInput}
       />
-      <label className="field">
-        {t("Описание")}
-        <textarea
-          name="description"
-          defaultValue={event?.description}
-          rows={4}
-          required
-          minLength={20}
-          maxLength={10000}
-          placeholder={t(
-            "Расскажите о цели проекта, задачах волонтёров и о том, что их ждёт",
-          )}
-        />
-      </label>
       <div className="form-grid">
         <div className="field">
           <label htmlFor={categoryInputId}>{t("Направление")}</label>

@@ -1,5 +1,8 @@
 import type { Event } from "../types";
-import { getLocale, t } from "./i18n";
+import { projectTextIn } from "../../shared/projectTexts.ts";
+import { getLanguage, getLocale, t } from "./i18n";
+
+export const eventText = (event: Event) => projectTextIn(event, getLanguage());
 
 export const date = (
   v: string,

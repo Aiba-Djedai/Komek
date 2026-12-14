@@ -15,6 +15,11 @@ export const defaultCatalogFilters: CatalogFilters = {
   period: "active",
   search: "",
 };
+// Search finds a project by its text in any language the organizer provided.
+const translatedText = ({ translations = {} }: Event) =>
+  Object.values(translations)
+    .map(({ title, description }) => `${title} ${description}`)
+    .join(" ");
 export const unspecifiedCity = "__unspecified";
 
 export function filterCatalog(
@@ -43,7 +48,7 @@ export function filterCatalog(
             ? !event.city
             : matchesPlace(event.city, filters.city))) &&
         (!query ||
-          `${event.title} ${event.description} ${event.location} ${citySearchText(event.city || "")} ${event.organization}`
+          `${event.title} ${event.description} ${translatedText(event)} ${event.location} ${citySearchText(event.city || "")} ${event.organization}`
             .toLocaleLowerCase()
             .includes(query)) &&
         (filters.period === "past"

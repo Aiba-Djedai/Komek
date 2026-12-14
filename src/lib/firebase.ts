@@ -39,6 +39,7 @@ import {
 } from "../../shared/catalog.ts";
 import { translate, type Language } from "../../shared/translate.ts";
 import { isProjectImage } from "../../shared/images.ts";
+import { projectTextInput } from "../../shared/projectTexts.ts";
 import { receptionOpeningError } from "../../shared/reception.ts";
 import type { Application, Event, User } from "../types";
 
@@ -254,19 +255,8 @@ async function readEvents({ db, auth }: Firebase) {
 }
 
 function eventInput(body: Input, previous?: DocumentData) {
-  const { title, description, category, location, starts_at, deadline } = body;
-  if (
-    typeof title !== "string" ||
-    title.trim().length < 4 ||
-    title.length > 150
-  )
-    throw Error("Название: от 4 до 150 символов.");
-  if (
-    typeof description !== "string" ||
-    description.length < 20 ||
-    description.length > 10000
-  )
-    throw Error("Описание: от 20 до 10 000 символов.");
+  const { category, location, starts_at, deadline } = body;
+  const texts = projectTextInput(body, previous);
   if (!categoryDefinitions.some(({ id }) => id === category))
     throw Error("Выберите категорию.");
   if (
@@ -299,8 +289,7 @@ function eventInput(body: Input, previous?: DocumentData) {
   if (!isProjectImage(image))
     throw Error("Выберите корректную фотографию проекта.");
   return {
-    title,
-    description,
+    ...texts,
     category,
     location,
     city: normalizeCity(city),
@@ -566,6 +555,7 @@ function notification(snapshot: QueryDocumentSnapshot) {
   return [
     {
       id: `${data.event_id}~${snapshot.id}`,
+      event_id: data.event_id,
       message,
       created_at: iso(data.decision_at),
       read_at: optionalIso(data.read_at),
@@ -575,6 +565,7 @@ function notification(snapshot: QueryDocumentSnapshot) {
 
 type Notification = {
   id: string;
+  event_id: string;
   message: string;
   created_at: string;
   read_at: string | null;
@@ -595,6 +586,7 @@ function organizerNotifications(
     const created_at = iso(at);
     return {
       id: `${data.event_id}~${snapshot.id}~${kind}`,
+      event_id: data.event_id,
       message,
       created_at,
       read_at:

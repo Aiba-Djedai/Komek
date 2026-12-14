@@ -18,7 +18,13 @@ import {
   Users,
 } from "lucide-react";
 import type { User, Event, Application, RecordId } from "../types";
-import { eventIsOpen, eventIsPast, stamp, receptionLabel } from "../lib/events";
+import {
+  eventIsOpen,
+  eventIsPast,
+  eventText,
+  stamp,
+  receptionLabel,
+} from "../lib/events";
 
 type ManageTab = "events" | "applications" | "roster";
 type OrganizationHomeProps = {
@@ -228,7 +234,7 @@ export function OrganizationHome({
                       className="home-project-title"
                       onClick={() => onView(e)}
                     >
-                      <h3>{e.title}</h3>
+                      <h3>{eventText(e).title}</h3>
                     </button>
                     <p>
                       <CalendarDays size={13} />

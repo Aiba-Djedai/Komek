@@ -4,6 +4,11 @@ export const languages = ["ru", "kk", "en"] as const;
 export type Language = (typeof languages)[number];
 export const isLanguage = (value: unknown): value is Language =>
   languages.includes(value as Language);
+export const languageNames: Record<Language, string> = {
+  ru: "Русский",
+  kk: "Қазақша",
+  en: "English",
+};
 export const locales: Record<Language, string> = {
   ru: "ru-RU",
   kk: "kk-KZ",
@@ -30,8 +35,13 @@ export function translate(
 }
 
 // Existing databases contain Russian notification sentences. Match only known
-// system templates, preserving the event title verbatim, including punctuation.
-export function translateNotification(language: Language, message: string) {
+// system templates, preserving the event title verbatim, including punctuation,
+// unless the caller knows the project's title in the requested language.
+export function translateNotification(
+  language: Language,
+  message: string,
+  title?: string,
+) {
   const accepted =
     /^Ваша заявка на «(.*)» одобрена! Подтвердите участие в личном кабинете\.$/s.exec(
       message,
@@ -40,7 +50,7 @@ export function translateNotification(language: Language, message: string) {
     return translate(
       language,
       "Ваша заявка на «{0}» одобрена! Подтвердите участие в личном кабинете.",
-      [accepted[1]],
+      [title ?? accepted[1]],
     );
   const declined =
     /^Ваша заявка на «(.*)» отклонена\. Спасибо за желание помочь — другие проекты ждут вас в каталоге\.$/s.exec(
@@ -50,12 +60,12 @@ export function translateNotification(language: Language, message: string) {
     return translate(
       language,
       "Ваша заявка на «{0}» отклонена. Спасибо за желание помочь — другие проекты ждут вас в каталоге.",
-      [declined[1]],
+      [title ?? declined[1]],
     );
   const applied = /^Новая заявка на «(.*)»\. Волонтёр: (.*)\.$/s.exec(message);
   if (applied)
     return translate(language, "Новая заявка на «{0}». Волонтёр: {1}.", [
-      applied[1],
+      title ?? applied[1],
       applied[2],
     ]);
   const confirmed = /^Участие в «(.*)» подтверждено\. Волонтёр: (.*)\.$/s.exec(
@@ -63,7 +73,7 @@ export function translateNotification(language: Language, message: string) {
   );
   if (confirmed)
     return translate(language, "Участие в «{0}» подтверждено. Волонтёр: {1}.", [
-      confirmed[1],
+      title ?? confirmed[1],
       confirmed[2],
     ]);
   return message;

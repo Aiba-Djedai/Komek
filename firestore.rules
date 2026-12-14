@@ -91,7 +91,24 @@ service cloud.firestore {
     match /events/{eventId} {
       function editableFields() {
         return ['title', 'description', 'category', 'city', 'location', 'starts_at',
-          'deadline', 'hours', 'capacity', 'image', 'requirements'];
+          'deadline', 'hours', 'capacity', 'image', 'requirements', 'language', 'translations'];
+      }
+
+      function validText(text) {
+        return text.keys().hasOnly(['title', 'description'])
+          && bounded(text.title, 4, 150) && bounded(text.description, 20, 10000);
+      }
+
+      // Both fields are absent from projects created before translations.
+      function validTranslations(data) {
+        let language = data.get('language', '');
+        let texts = data.get('translations', {});
+        return language in ['', 'ru', 'kk', 'en']
+          && texts is map && texts.keys().hasOnly(['ru', 'kk', 'en'])
+          && !(language in texts)
+          && (!('ru' in texts) || validText(texts.ru))
+          && (!('kk' in texts) || validText(texts.kk))
+          && (!('en' in texts) || validText(texts.en));
       }
 
       function validEvent(data) {
@@ -108,7 +125,8 @@ service cloud.firestore {
               && (data.image.matches('https://.+') || data.image.matches('/images/[a-z]+[.](jpg|png)')))
             || (bounded(data.image, 1, 180000)
               && data.image.matches('data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}')))
-          && bounded(data.requirements, 0, 2000);
+          && bounded(data.requirements, 0, 2000)
+          && validTranslations(data);
       }
 
       function countsNewApplication(uid) {

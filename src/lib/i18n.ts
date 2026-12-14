@@ -23,8 +23,8 @@ export const getLanguage = () => language;
 export const getLocale = () => locales[language];
 export const t = (source: string, params?: readonly unknown[]) =>
   translate(language, source, params);
-export const notificationText = (message: string) =>
-  translateNotification(language, message);
+export const notificationText = (message: string, title?: string) =>
+  translateNotification(language, message, title);
 
 function updateDocument() {
   document.documentElement.lang = language;

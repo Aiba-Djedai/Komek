@@ -32,6 +32,7 @@ test("all interface translation calls and server validation messages exist in th
     "src/components/LanguageSwitcher.tsx",
     "src/components/Catalog.tsx",
     "src/components/ProjectPhoto.tsx",
+    "src/components/ProjectTextFields.tsx",
     "src/lib/categories.ts",
     "shared/translate.ts",
     "server/app.js",

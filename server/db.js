@@ -45,6 +45,16 @@ export function openDb(
       throw error;
     }
   }
+  const columns = db
+    .prepare("PRAGMA table_info(events)")
+    .all()
+    .map((column) => column.name);
+  if (!columns.includes("language"))
+    db.exec("ALTER TABLE events ADD COLUMN language TEXT NOT NULL DEFAULT ''");
+  if (!columns.includes("translations"))
+    db.exec(
+      "ALTER TABLE events ADD COLUMN translations TEXT NOT NULL DEFAULT '{}'",
+    );
   return db;
 }
 export function seed(db) {

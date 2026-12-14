@@ -21,6 +21,7 @@ import {
   eventIsOpen as open,
   eventIsPast as past,
   receptionLabel,
+  eventText,
 } from "../lib/events";
 import {
   filterCatalog,
@@ -318,9 +319,9 @@ function EventCard({
           className="image-link"
           onClick={onClick}
           tabIndex={-1}
-          aria-label={e.title}
+          aria-label={eventText(e).title}
         >
-          <img src={e.image} alt={e.title} loading="lazy" />
+          <img src={e.image} alt={eventText(e).title} loading="lazy" />
         </button>
         <span className={"category-pill " + e.category}>
           <cat.icon size={13} />
@@ -348,9 +349,9 @@ function EventCard({
           <ShieldCheck size={13} />
         </span>
         <button className="card-title" onClick={onClick}>
-          <h3>{e.title}</h3>
+          <h3>{eventText(e).title}</h3>
         </button>
-        <p className="card-description">{e.description}</p>
+        <p className="card-description">{eventText(e).description}</p>
         <div className="card-meta">
           <span>
             <MapPin size={14} />
