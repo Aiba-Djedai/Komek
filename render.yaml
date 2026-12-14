@@ -1,0 +1,21 @@
+# Separate demo for the improvements branch; the original MVP service is unchanged.
+# Demo deployment: the free service uses an ephemeral filesystem.
+# Its SQLite data resets when the instance is recreated or redeployed.
+services:
+  - type: web
+    name: komek-improvements-demo
+    runtime: node
+    plan: free
+    branch: feat/platform-improvements
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/events
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: SEED_DEMO
+        value: "true"
